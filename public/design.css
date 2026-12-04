@@ -373,6 +373,47 @@
 #root [data-ui='pb-ping'] { animation: pb-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
 #root [data-ui='pb-clean'] { animation: pop 0.6s var(--ease) backwards; }
 
+/* ---------- Kalender ---------- */
+@keyframes cal-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(227, 6, 20, 0.45); } 50% { box-shadow: 0 0 0 6px rgba(227, 6, 20, 0); } }
+#root [data-ui='appt-sale'], #root [data-ui='appt-delivery'] {
+  border-radius: 16px !important;
+  border: 1px solid var(--card-border) !important;
+  background: linear-gradient(180deg, var(--card-top), var(--card-bottom)) !important;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease);
+  animation: slide-in 0.5s var(--ease) backwards;
+}
+#root [data-ui='appt-sale']:nth-child(2), #root [data-ui='appt-delivery']:nth-child(2) { animation-delay: 0.05s; }
+#root [data-ui='appt-sale']:nth-child(3), #root [data-ui='appt-delivery']:nth-child(3) { animation-delay: 0.1s; }
+#root [data-ui='appt-sale']:nth-child(n + 4), #root [data-ui='appt-delivery']:nth-child(n + 4) { animation-delay: 0.15s; }
+@media (hover: hover) {
+  #root [data-ui='appt-sale']:hover, #root [data-ui='appt-delivery']:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+}
+#root [data-ui='appt-stripe'] { background: linear-gradient(180deg, #ff3a46, #e30614 55%, #a8000b) !important; }
+#root [data-ui='appt-stripe-blue'] { background: linear-gradient(180deg, #4b8fe0, #1f5fa8 55%, #123d70) !important; }
+#root [data-ui='cal-alert'] { animation: cal-pulse 2.2s ease-in-out infinite; }
+#root [data-ui='cal-day'], #root [data-ui='cal-day-on'] { transition: transform 0.2s var(--ease), background 0.2s, box-shadow 0.25s; cursor: pointer; }
+#root [data-ui='cal-day-on'] {
+  background: linear-gradient(160deg, #ff3a46, #e30614 55%, #b5000c) !important;
+  box-shadow: 0 10px 22px -10px rgba(227, 6, 20, 0.8);
+  transform: translateY(-2px);
+}
+@media (hover: hover) { #root [data-ui='cal-day']:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm); } }
+#root [data-ui='cal-stat'] { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.18); }
+#root [data-ui='cal-hero-btn'] { box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.45); transition: transform 0.15s var(--ease); }
+#root [data-ui='cal-hero-btn']:active { transform: scale(0.97); }
+#root [data-ui='cal-now-dot'] { animation: cal-pulse 1.6s ease-in-out infinite; }
+#root [data-ui='cal-now'] { animation: rise 0.6s var(--ease) backwards; }
+
+#root [data-ui='hero-blue'] {
+  position: relative; overflow: hidden; border-radius: 22px !important;
+  background:
+    radial-gradient(260px 200px at 95% -20%, rgba(255, 255, 255, 0.25), transparent 60%),
+    linear-gradient(135deg, #4b8fe0 0%, #1f5fa8 50%, #123d70 100%) !important;
+  box-shadow: 0 18px 40px -16px rgba(31, 95, 168, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  animation: rise 0.7s var(--ease) backwards;
+}
+
 /* Wer Bewegung reduziert haben möchte, bekommt keine Animationen. */
 @media (prefers-reduced-motion: reduce) {
   #root *, #root *::before, #root *::after { animation: none !important; transition: none !important; }

@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { Choice } from '@/components/calendar/Inputs';
 import { MonthPicker } from '@/components/MonthPicker';
 import { Button, Card, colors, H1, H2, Muted, Notice, Screen } from '@/components/ui';
 import type { Profile } from '@/lib/auth';
 import { fetchLeaderboard, fetchTeamProgress, useLive } from '@/lib/data';
+import { ROLE_LABEL } from '@/lib/calendar';
 import { monthStart } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 
@@ -28,9 +30,15 @@ export default function Team() {
     [month],
   );
 
-  async function setStatus(id: string, status: Profile['status']) {
-    const { error: e } = await supabase.from('profiles').update({ status }).eq('id', id);
+  async function setStatus(id: string, status: Profile['status'], role?: Profile['role']) {
+    const { error: e } = await supabase.from('profiles').update(role ? { status, role } : { status }).eq('id', id);
     setError(e ? 'Ändern hat nicht geklappt.' : null);
+    reload();
+  }
+
+  async function setRole(id: string, role: Profile['role']) {
+    const { error: e } = await supabase.from('profiles').update({ role }).eq('id', id);
+    setError(e ? 'Rolle konnte nicht geändert werden.' : null);
     reload();
   }
 
@@ -70,6 +78,8 @@ export default function Team() {
   const goalSum = (data?.board ?? []).reduce((a, r) => a + (r.target_vehicles ?? 0), 0);
   const pending = profiles.filter((p) => p.status === 'pending');
   const sellers = profiles.filter((p) => p.status !== 'pending' && p.role === 'seller');
+  // Alle außer Admins: Rolle für den Kalender wählbar
+  const staff = profiles.filter((p) => p.status !== 'pending' && p.role !== 'admin');
 
   return (
     <Screen maxWidth={800}>
@@ -82,8 +92,38 @@ export default function Team() {
           {pending.map((p) => (
             <View key={p.id} style={styles.row}>
               <Text style={styles.name}>{p.full_name || 'Ohne Namen'}</Text>
-              <Button small title="Freigeben" onPress={() => setStatus(p.id, 'active')} />
+              <Button small title="Als Verkäufer" onPress={() => setStatus(p.id, 'active', 'seller')} />
+              <Button small variant="ghost" title="Als Dispo" onPress={() => setStatus(p.id, 'active', 'dispo')} />
+              <Button small variant="ghost" title="Als Empfang" onPress={() => setStatus(p.id, 'active', 'reception')} />
               <Button small variant="ghost" title="Ablehnen" onPress={() => setStatus(p.id, 'inactive')} />
+            </View>
+          ))}
+        </Card>
+      )}
+
+      {staff.length > 0 && (
+        <Card>
+          <H2>Rollen für den Kalender</H2>
+          <Muted>Verkäufer sehen nur ihre eigenen Termine. Dispo trägt Auslieferungen für alle Verkäufer ein und sieht alle Termine. Empfang sieht alle Termine, trägt aber nichts ein.</Muted>
+          {staff.map((p) => (
+            <View key={p.id} style={styles.row}>
+              <Text style={[styles.name, p.status === 'inactive' && { color: colors.muted }]} numberOfLines={1}>
+                {p.full_name || 'Ohne Namen'}
+                {p.status === 'inactive' ? ' (deaktiviert)' : ''}
+              </Text>
+              <Choice
+                value={p.role}
+                options={(['seller', 'dispo', 'reception'] as const).map((r) => ({ key: r, label: ROLE_LABEL[r] }))}
+                onChange={(r) => r !== p.role && setRole(p.id, r)}
+              />
+              {p.role !== 'seller' && (
+                <Button
+                  small
+                  variant="ghost"
+                  title={p.status === 'active' ? 'Deaktivieren' : 'Aktivieren'}
+                  onPress={() => setStatus(p.id, p.status === 'active' ? 'inactive' : 'active')}
+                />
+              )}
             </View>
           ))}
         </Card>

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -12,8 +12,10 @@ import { isOnline, kv, sendSale } from '@/lib/pending';
 
 export default function NewSale() {
   const { profile } = useAuth();
+  // Aus einem abgeschlossenen Termin: Fahrzeug ist schon ausgefüllt.
+  const { fahrzeug } = useLocalSearchParams<{ fahrzeug?: string }>();
   const [rates, setRates] = useState<RatesRow | null>(null);
-  const [vehicle, setVehicle] = useState('');
+  const [vehicle, setVehicle] = useState(typeof fahrzeug === 'string' ? fahrzeug.slice(0, 120) : '');
   const [bank, setBank] = useState('');
   const [winter, setWinter] = useState('');
   const [registration, setRegistration] = useState('');
@@ -78,6 +80,8 @@ export default function NewSale() {
     }
   }
 
+  // Dispo und Empfang tragen keine Verkäufe ein.
+  if (profile && profile.role !== 'seller' && profile.role !== 'admin') return <Redirect href="/kalender" />;
   return (
     <Screen>
       <BrandBar />

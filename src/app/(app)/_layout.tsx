@@ -2,6 +2,7 @@ import { Redirect, router, Stack, usePathname } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { PreviewBanner } from '@/components/PreviewBanner';
 import { Loading } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { InstructionGateProvider, isGateFree, useInstructionGate } from '@/lib/instructions';
@@ -14,6 +15,7 @@ export default function ActiveLayout() {
   if (profile?.status !== 'active') return <Redirect href="/pending" />;
   return (
     <InstructionGateProvider enabled={profile.role === 'seller'} userId={profile.id}>
+      <PreviewBanner />
       <Gate>
         <Stack screenOptions={{ headerShown: false }} />
       </Gate>

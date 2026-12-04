@@ -6,10 +6,16 @@ import { Button, colors, ui } from './ui';
 
 /** Schalter für Push-Nachrichten (neue Verkäufe, für Verkäufer auch neue Arbeitsanweisungen) auf diesem Gerät. */
 export function PushCard() {
-  const { profile } = useAuth();
-  const { state, busy, error, toggle } = usePush(profile?.id);
-  if (!state || state === 'unsupported') return null;
-  const what = profile?.role === 'seller' ? 'ein Kollege einen Verkauf einträgt oder es eine neue Arbeitsanweisung gibt' : 'ein Kollege einen Verkauf einträgt';
+  const { profile, preview } = useAuth();
+  const { state, busy, error, toggle } = usePush(preview ? undefined : profile?.id);
+  // In der Admin-Vorschau keine Benachrichtigungen für fremde Konten einschalten.
+  if (preview || !state || state === 'unsupported') return null;
+  const what =
+    profile?.role === 'seller'
+      ? 'ein Kollege einen Verkauf einträgt, es eine neue Arbeitsanweisung gibt oder ein Termin ansteht'
+      : profile?.role === 'admin'
+        ? 'ein Kollege einen Verkauf einträgt oder ein Kunde länger als 10 Minuten am Empfang wartet'
+        : 'ein Kollege einen Verkauf einträgt';
 
   const text = {
     on: `Ein: Du bekommst eine Nachricht, sobald ${what}.`,

@@ -520,4 +520,225 @@ do $$ begin
   assert (select next_min from package_bonus('2027-01-01') where full_name = 'Jonas') = 30, 'Nächste Stufe 30';
 end $$;
 reset role;
+
+-- ---------- Kalender ----------
+reset role;
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-000000000004', 'd@x', '{"full_name":"Katharina"}'),
+  ('00000000-0000-0000-0000-000000000005', 'e@x', '{"full_name":"Empfang"}');
+update profiles set status = 'active', role = 'dispo' where full_name = 'Katharina';
+update profiles set status = 'active', role = 'reception' where full_name = 'Empfang';
+set role authenticated;
+
+-- Jonas: Verkaufstermin ohne Pflichtfelder scheitert, mit klappt
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false) is not null as login \gset
+do $$ begin
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, stock_no) values ('verkauf', auth.uid(), now() + interval '2 days', 'Müller', '164');
+    assert false, 'Pflichtfelder fehlen';
+  exception when check_violation then null; end;
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, prequalified, partner_joins, trade_in, wanted_financing)
+    values ('verkauf', auth.uid(), now() + interval '2 days', 'Müller', '164', true, false, false, true);
+    assert false, 'Monatsrate fehlt';
+  exception when check_violation then null; end;
+end $$;
+insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, prequalified, partner_joins, trade_in, trade_in_financed, trade_in_price, wanted_financing, monthly_rate, created_push_at)
+values ('verkauf', '00000000-0000-0000-0000-000000000001', now() + interval '2 days', ' Müller ', '0164', false, true, true, true, 8000, true, 399, now());
+do $$ begin
+  assert (select stock_no from appointments where customer_name = 'Müller') = '164', 'Bestandsnummer ohne Nullen';
+  assert (select created_push_at from appointments where customer_name = 'Müller') is null, 'Push-Spalten setzt nur der Server';
+  assert (select created_by from appointments where customer_name = 'Müller') = auth.uid(), 'Ersteller';
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, prequalified, partner_joins, trade_in, wanted_financing)
+    values ('verkauf', '00000000-0000-0000-0000-000000000002', now() + interval '1 day', 'Fremd', '1', true, false, false, false);
+    assert false, 'Termin für Kollegen';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, stock_no) values ('auslieferung', auth.uid(), now() + interval '1 day', 'Selbst', '5');
+    assert false, 'Verkäufer legen keine Auslieferungen an';
+  exception when insufficient_privilege then null; end;
+end $$;
+insert into appointment_reminders (appointment_id, remind_at, note)
+  select id, now() - interval '1 minute', 'Kunde vorqualifizieren' from appointments where customer_name = 'Müller';
+
+-- Laura sieht Jonas' Termin nicht
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+do $$ begin
+  assert (select count(*) from appointments) = 0, 'Laura sieht fremde Termine';
+  assert (select count(*) from appointment_reminders) = 0, 'Laura sieht fremde Erinnerungen';
+end $$;
+
+-- Dispo: Auslieferung für Laura ja, Verkaufstermin nein, keine Verkäufe
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false) is not null as login \gset
+insert into appointments (kind, seller_id, starts_at, customer_name, stock_no) values ('auslieferung', '00000000-0000-0000-0000-000000000002', now() + interval '3 hours', 'Schmidt', '85');
+do $$ begin
+  assert (select count(*) from appointments) = 2, 'Dispo sieht alles';
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, prequalified, partner_joins, trade_in, wanted_financing)
+    values ('verkauf', '00000000-0000-0000-0000-000000000002', now() + interval '1 day', 'X', '1', true, false, false, false);
+    assert false, 'Dispo legt keine Verkaufstermine an';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into sales (vehicle) values ('Dispo-Auto');
+    assert false, 'Dispo trägt keine Verkäufe ein';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, stock_no) values ('auslieferung', '00000000-0000-0000-0000-000000000004', now(), 'Y', '2');
+    assert false, 'Termine nur für Verkäufer';
+  exception when raise_exception then null; end;
+end $$;
+
+-- Empfang sieht alles, trägt nichts ein
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false) is not null as login \gset
+do $$ begin
+  assert (select count(*) from appointments) = 2, 'Empfang sieht alles';
+  assert (select count(*) from appointment_reminders) = 1, 'Empfang sieht Erinnerungen';
+  assert (select count(*) from calendar_people()) >= 4, 'Namen für den Kalender';
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, stock_no) values ('auslieferung', '00000000-0000-0000-0000-000000000002', now(), 'Z', '3');
+    assert false, 'Empfang trägt nichts ein';
+  exception when insufficient_privilege then null; end;
+  update appointments set customer_name = 'Hack';
+  assert (select count(*) from appointments where customer_name = 'Hack') = 0, 'Empfang ändert nichts';
+end $$;
+
+-- Push-Erinnerungen (als Server)
+reset role;
+do $$
+declare n int;
+begin
+  -- Einmal: neue Auslieferung an Laura + eigene Erinnerung an Jonas
+  select count(*) into n from calendar_claim_pushes(now()) p where p.title like 'Neue Auslieferung%' or p.title like '⏰%';
+  assert n = 2, 'Auslieferung und Erinnerung: ' || n;
+  assert (select count(*) from calendar_claim_pushes(now()) p where p.title like 'Neue Auslieferung%' or p.title like '⏰%') = 0, 'Nichts doppelt';
+end $$;
+do $$ begin
+  assert (select created_push_at from appointments where customer_name = 'Schmidt') is not null, 'Auslieferung gemeldet';
+  assert (select sent_at from appointment_reminders) is not null, 'Erinnerung verschickt';
+end $$;
+
+-- Vorqualifizierung um 9 und 14 Uhr, nicht um 10; nicht sonntags
+update appointments set starts_at = '2026-12-09 10:00+01', created_at = '2026-12-01 10:00+01', prequal_push_at = null where customer_name = 'Müller';
+do $$ begin
+  assert (select count(*) from calendar_claim_pushes('2026-12-07 10:05+01') where title like 'Noch nicht%') = 0, '10 Uhr kein Slot';
+  assert (select count(*) from calendar_claim_pushes('2026-12-07 09:01+01') where title like 'Noch nicht%') = 1, '9 Uhr';
+  assert (select count(*) from calendar_claim_pushes('2026-12-07 09:30+01') where title like 'Noch nicht%') = 0, 'nur einmal je Slot';
+  assert (select count(*) from calendar_claim_pushes('2026-12-07 14:00+01') where title like 'Noch nicht%') = 1, '14 Uhr';
+  assert (select count(*) from calendar_claim_pushes('2026-12-08 09:10+01') where title like 'Noch nicht%') = 1, 'Folgetag 9 Uhr';
+  -- Vortag 17 Uhr
+  assert (select count(*) from calendar_claim_pushes('2026-12-08 17:02+01') where title like 'Morgen%') = 1, 'Vortag';
+  assert (select count(*) from calendar_claim_pushes('2026-12-08 18:30+01') where title like 'Morgen%') = 0, 'Vortag nur einmal';
+  -- Eine Stunde vorher
+  assert (select count(*) from calendar_claim_pushes('2026-12-09 09:05+01') where title like 'Gleich%') = 1, 'Stunde vorher';
+end $$;
+update appointments set prequalified = true where customer_name = 'Müller';
+do $$ begin
+  assert (select count(*) from calendar_claim_pushes('2026-12-09 09:00+01') where title like 'Noch nicht%') = 0, 'vorqualifiziert: Ruhe';
+  -- Sonntag: keine Vorqualifizierungs-Nachricht
+end $$;
+
+-- Ergebnis-Pflicht: Termin liegt in der Vergangenheit -> 18-Uhr-Erinnerung, neue Verkaufstermine gesperrt
+update appointments set starts_at = now() - interval '2 days' where customer_name = 'Müller';
+do $$ begin
+  assert (select count(*) from calendar_claim_pushes(date_trunc('day', now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin' + interval '18 hours 3 minutes') where title like 'Termine abschließen%') = 1, '18 Uhr Ergebnis';
+  assert (select count(*) from calendar_claim_pushes(date_trunc('day', now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin' + interval '18 hours 30 minutes') where title like 'Termine abschließen%') = 0, 'einmal am Tag';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false) is not null as login \gset
+do $$ begin
+  assert open_outcomes() = 1, 'Ein offenes Ergebnis';
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, prequalified, partner_joins, trade_in, wanted_financing)
+    values ('verkauf', auth.uid(), now() + interval '1 day', 'Neu', '9', true, false, false, false);
+    assert false, 'Gesperrt, solange Ergebnis fehlt';
+  exception when sqlstate 'P0A02' then null; end;
+  begin
+    update appointments set outcome = 'nicht_abgeschlossen' where customer_name = 'Müller';
+    assert false, 'Grund ist Pflicht';
+  exception when check_violation then null; end;
+end $$;
+do $$ begin
+  begin
+    update appointments set outcome = 'nicht_abgeschlossen', outcome_reason = 'Rate zu hoch' where customer_name = 'Müller';
+    assert false, 'Verlustgrund-Auswahl ist Pflicht';
+  exception when check_violation then null; end;
+end $$;
+update appointments set outcome = 'nicht_abgeschlossen', outcome_reason = 'Rate zu hoch', outcome_category = 'preis' where customer_name = 'Müller';
+insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, prequalified, partner_joins, trade_in, wanted_financing)
+values ('verkauf', '00000000-0000-0000-0000-000000000001', now() + interval '1 day', 'Neu', '9', true, false, false, false);
+do $$ begin
+  assert open_outcomes() = 0, 'Ergebnis eingetragen';
+  assert (select outcome_at from appointments where customer_name = 'Müller') is not null, 'Ergebniszeit';
+  assert (select count(*) from appointment_reminders r join appointments a on a.id = r.appointment_id
+          where a.customer_name = 'Müller' and r.note like 'Nachfassen%' and r.sent_at is null) = 1, 'Nachfass-Erinnerung';
+  -- Fahrzeug vorbereitet
+  update appointments set prep_brakes = true where customer_name = 'Neu';
+  assert (select prepared_at from appointments where customer_name = 'Neu') is null, 'erst beides';
+  update appointments set prep_washed = true where customer_name = 'Neu';
+  assert (select prepared_at from appointments where customer_name = 'Neu') is not null, 'vorbereitet';
+  -- Kunde ist da nicht per direktem Update
+  update appointments set arrived_at = now() where customer_name = 'Neu';
+  assert (select arrived_at from appointments where customer_name = 'Neu') is null, 'arrived nur über mark_arrived';
+  -- Doppelbuchung: gleicher Verkäufer 30 Min. später
+  assert (select count(*) from appointment_conflicts(auth.uid(), '1', (select starts_at from appointments where customer_name = 'Neu') + interval '30 minutes')) = 1, 'Doppelbuchung erkannt';
+  assert (select conflict from appointment_conflicts(auth.uid(), '1', (select starts_at from appointments where customer_name = 'Neu') + interval '30 minutes')) = 'verkaeufer', 'Art';
+  -- Fahrzeug #85 (Auslieferung bei Laura): Jonas sieht Konflikt, aber keinen Kundennamen
+  assert (select customer_name from appointment_conflicts(auth.uid(), '#085', now() + interval '3 hours 30 minutes')) is null, 'kein fremder Kundenname';
+  assert (select conflict from appointment_conflicts(auth.uid(), '#085', now() + interval '3 hours 30 minutes')) = 'fahrzeug', 'Fahrzeugkonflikt';
+  begin
+    perform mark_arrived((select id from appointments where customer_name = 'Neu'));
+  end;
+  assert (select arrived_at from appointments where customer_name = 'Neu') is not null, 'eigener Kunde ist da';
+end $$;
+-- Empfang: Kunde ist da bei Laura -> sofortiger Push
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false) is not null as login \gset
+select mark_arrived(id) from appointments where customer_name = 'Schmidt';
+do $$ begin
+  begin
+    perform set_prep((select id from appointments where customer_name = 'Schmidt'), true, true);
+    assert false, 'Empfang hakt nicht ab';
+  exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+select set_prep(id, true, true) from appointments where customer_name = 'Schmidt';
+do $$ begin
+  assert (select prepared_at from appointments where customer_name = 'Schmidt') is not null, 'Laura bereitet Auslieferung vor';
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false) is not null as login \gset
+do $$ begin
+  assert (select arrived_at from appointments where customer_name = 'Schmidt') is not null, 'Empfang setzt Kunde ist da';
+  assert (select arrived_by from appointments where customer_name = 'Schmidt') = auth.uid(), 'von Empfang';
+  assert (select total from calendar_today()) >= 0, 'Heute im Haus';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from net.calls where url like '%calendar-remind') >= 2, 'Push sofort angestoßen';
+  assert (select count(*) from calendar_claim_pushes(now()) where title = '🔔 Kunde ist da!') = 2, 'Kunde ist da an Verkäufer';
+end $$;
+-- Wartezeit: nach 10 Minuten an den Admin, nach Übernahme nicht mehr
+select set_config('app.calendar_server', 'on', false) is not null as flag \gset
+update appointments set arrived_at = now() - interval '12 minutes' where customer_name = 'Schmidt';
+select set_config('app.calendar_server', 'off', false) is not null as flag \gset
+do $$ begin
+  assert (select count(*) from calendar_claim_pushes(now()) where title like '⏱️%' and user_id = '00000000-0000-0000-0000-00000000000a') = 1, 'Wartezeit-Push an Admin';
+  assert (select count(*) from calendar_claim_pushes(now()) where title like '⏱️%') = 0, 'nur einmal';
+end $$;
+-- Leerer Kalender um 10 Uhr: Laura hat keinen Verkaufstermin in den nächsten zwei Tagen
+do $$
+declare t timestamptz := date_trunc('day', now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin' + interval '10 hours 5 minutes';
+begin
+  if extract(dow from t at time zone 'Europe/Berlin') <> 0 then
+    assert (select count(*) from calendar_claim_pushes(t) where title like '📅%' and user_id = '00000000-0000-0000-0000-000000000002') = 1, 'Leerer Kalender Laura';
+  end if;
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false) is not null as login \gset
+reset role;
+do $$ begin
+  begin
+    update appointments set outcome = 'abgeschlossen' where customer_name = 'Schmidt';
+    assert false, 'Kein Ergebnis bei Auslieferungen';
+  exception when check_violation then null; end;
+end $$;
 select 'ALLE SQL-TESTS OK' as result;
