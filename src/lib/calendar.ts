@@ -12,6 +12,18 @@ export const OUTCOMES: { key: Outcome; label: string }[] = [
   { key: 'nicht_erschienen', label: 'Kunde nicht gekommen' },
 ];
 
+/** Verlustgründe bei „nicht abgeschlossen“ (Auswahl für die Auswertung, dazu Pflicht-Text). */
+export type LossCategory = 'preis' | 'finanzierung' | 'inzahlungnahme' | 'fahrzeug' | 'ueberlegen' | 'partner' | 'sonstiges';
+export const LOSS_REASONS: { key: LossCategory; label: string }[] = [
+  { key: 'preis', label: 'Preis / Rate zu hoch' },
+  { key: 'finanzierung', label: 'Finanzierung abgelehnt' },
+  { key: 'inzahlungnahme', label: 'Inzahlungnahme zu niedrig' },
+  { key: 'fahrzeug', label: 'Fahrzeug passt nicht' },
+  { key: 'ueberlegen', label: 'Will noch überlegen / vergleichen' },
+  { key: 'partner', label: 'Partner/Partnerin dagegen' },
+  { key: 'sonstiges', label: 'Sonstiges' },
+];
+
 /** Fehlercode der Datenbank: erst Ergebnisse alter Termine eintragen. */
 export const OUTCOME_BLOCK_CODE = 'P0A02';
 
@@ -33,6 +45,13 @@ export type Appointment = {
   notes: string;
   outcome: Outcome | null;
   outcome_reason: string | null;
+  outcome_category: LossCategory | null;
+  arrived_at: string | null;
+  arrived_by: string | null;
+  taken_at: string | null;
+  prep_brakes: boolean;
+  prep_washed: boolean;
+  prepared_at: string | null;
   created_by: string | null;
   created_at: string;
 };
@@ -42,13 +61,15 @@ export type Reminder = { id: number; appointment_id: number; remind_at: string; 
 /** Wer darf was im Kalender? (Die Datenbank prüft dasselbe verbindlich.) */
 export const canSeeAll = (role: Role) => role === 'admin' || role === 'dispo' || role === 'reception';
 export function canCreateKinds(role: Role): Kind[] {
-  if (role === 'admin' || role === 'seller') return ['verkauf', 'auslieferung'];
+  if (role === 'admin') return ['verkauf', 'auslieferung'];
+  // Verkäufer legen nur Verkaufstermine an, Auslieferungen plant die Dispo (Dennis 04.12.).
+  if (role === 'seller') return ['verkauf'];
   if (role === 'dispo') return ['auslieferung'];
   return [];
 }
 export function canEdit(role: Role, userId: string, a: Pick<Appointment, 'kind' | 'seller_id'>) {
   if (role === 'admin') return true;
-  if (role === 'seller') return a.seller_id === userId;
+  if (role === 'seller') return a.seller_id === userId && a.kind === 'verkauf';
   if (role === 'dispo') return a.kind === 'auslieferung';
   return false;
 }
@@ -179,10 +200,99 @@ export function validateDraft(d: Draft): { error: string } | { row: Record<strin
 }
 
 /** Ergebnis prüfen: „nicht abgeschlossen“ braucht einen Grund. */
-export function validateOutcome(outcome: Outcome | null, reason: string): string | null {
+export function validateOutcome(outcome: Outcome | null, reason: string, category: LossCategory | null = null): string | null {
   if (!outcome) return 'Bitte auswählen, wie der Termin ausgegangen ist.';
-  if (outcome === 'nicht_abgeschlossen' && !reason.trim()) return 'Bitte den Grund angeben, warum nicht abgeschlossen wurde.';
+  if (outcome === 'nicht_abgeschlossen' && !category) return 'Bitte den Grund auswählen, warum nicht abgeschlossen wurde.';
+  if (outcome === 'nicht_abgeschlossen' && !reason.trim()) return 'Bitte kurz in eigenen Worten schreiben, warum nicht abgeschlossen wurde.';
   return null;
+}
+
+/** Fahrzeug für den Termin noch nicht vorbereitet (Bremsen frei + gewaschen), Termin steht noch an. */
+export const needsPrep = (a: Pick<Appointment, 'prepared_at' | 'outcome' | 'starts_at' | 'arrived_at'>, now = new Date()) =>
+  !a.prepared_at && !a.outcome && !a.arrived_at && new Date(a.starts_at).getTime() > now.getTime() - 30 * 60 * 1000;
+
+export type SellerStats = {
+  seller_id: string;
+  appointments: number; // Verkaufstermine, die schon begonnen haben
+  decided: number;
+  won: number;
+  lost: number;
+  noShow: number;
+  open: number;
+  quote: number | null; // Abschlüsse / erschienene Kunden mit Ergebnis
+  showRate: number | null; // erschienen / mit Ergebnis
+  prequal: { decided: number; won: number };
+  notPrequal: { decided: number; won: number };
+};
+
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
+
+/** Abschlussquote je Verkäufer: Abschlüsse ÷ (abgeschlossen + nicht abgeschlossen); No-Shows zählen extra. */
+export function calcStats(list: Appointment[], now = new Date()): SellerStats[] {
+  const by = new Map<string, Appointment[]>();
+  for (const a of list) {
+    if (a.kind !== 'verkauf' || new Date(a.starts_at).getTime() > now.getTime()) continue;
+    by.set(a.seller_id, [...(by.get(a.seller_id) ?? []), a]);
+  }
+  return [...by.entries()]
+    .map(([seller_id, xs]) => {
+      const won = xs.filter((a) => a.outcome === 'abgeschlossen').length;
+      const lost = xs.filter((a) => a.outcome === 'nicht_abgeschlossen').length;
+      const noShow = xs.filter((a) => a.outcome === 'nicht_erschienen').length;
+      const part = (f: (a: Appointment) => boolean) => {
+        const ys = xs.filter(f).filter((a) => a.outcome === 'abgeschlossen' || a.outcome === 'nicht_abgeschlossen');
+        return { decided: ys.length, won: ys.filter((a) => a.outcome === 'abgeschlossen').length };
+      };
+      return {
+        seller_id,
+        appointments: xs.length,
+        decided: won + lost + noShow,
+        won,
+        lost,
+        noShow,
+        open: xs.filter((a) => !a.outcome).length,
+        quote: pct(won, won + lost),
+        showRate: pct(won + lost, won + lost + noShow),
+        prequal: part((a) => a.prequalified === true),
+        notPrequal: part((a) => a.prequalified === false),
+      };
+    })
+    .sort((a, b) => (b.quote ?? -1) - (a.quote ?? -1) || b.won - a.won);
+}
+
+/** Verlustgründe zählen, häufigste zuerst. */
+export function lossReasons(list: Appointment[]): { key: LossCategory; label: string; count: number; examples: string[] }[] {
+  return LOSS_REASONS.map((r) => {
+    const xs = list.filter((a) => a.outcome === 'nicht_abgeschlossen' && a.outcome_category === r.key);
+    return { ...r, count: xs.length, examples: xs.map((a) => a.outcome_reason ?? '').filter(Boolean).slice(0, 5) };
+  })
+    .filter((r) => r.count > 0)
+    .sort((a, b) => b.count - a.count);
+}
+
+export type VehicleInfo = { name: string; section: string; completed: boolean; inStock: boolean };
+export type VehicleWarning = 'verkauft' | 'doppelt' | 'unbekannt';
+
+/** Fahrzeuge bereitstellen: je Bestandsnummer die Termine, Vorbereitung und Warnungen. */
+export function provisioning(list: Appointment[], info: Record<string, VehicleInfo | undefined>) {
+  const map = new Map<string, Appointment[]>();
+  for (const a of [...list].sort((x, y) => x.starts_at.localeCompare(y.starts_at))) {
+    if (a.outcome || a.arrived_at) continue;
+    map.set(a.stock_no, [...(map.get(a.stock_no) ?? []), a]);
+  }
+  return [...map.entries()]
+    .map(([stock, items]) => {
+      const v = info[stock];
+      const warnings: VehicleWarning[] = [];
+      if (!v) warnings.push('unbekannt');
+      // Für einen Verkaufstermin muss das Auto noch im Bestand sein; Auslieferungen sind schon verkauft.
+      else if (items.some((a) => a.kind === 'verkauf') && !v.inStock) warnings.push('verkauft');
+      const sales = items.filter((a) => a.kind === 'verkauf');
+      if (sales.some((a, i) => sales.some((b, j) => i !== j && a.seller_id !== b.seller_id && Math.abs(new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()) < 90 * 60 * 1000)))
+        warnings.push('doppelt');
+      return { stock, vehicle: v?.name ?? items.find((a) => a.vehicle_label)?.vehicle_label ?? null, items, warnings, prepared: items.every((a) => a.prepared_at) };
+    })
+    .sort((a, b) => a.items[0].starts_at.localeCompare(b.items[0].starts_at));
 }
 
 /** Braucht dieser Termin noch ein Ergebnis? (Verkaufstermin, hat schon begonnen, noch keins eingetragen) */

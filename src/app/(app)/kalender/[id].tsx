@@ -1,21 +1,25 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppointmentForm } from '@/components/calendar/AppointmentForm';
-import { Choice, DateTimeField, Tag } from '@/components/calendar/Inputs';
+import { Avatar } from '@/components/calendar/AppointmentRow';
+import { Choice, DateTimeField } from '@/components/calendar/Inputs';
 import { CalendarTopBar } from '@/components/calendar/TopBar';
-import { Button, Card, colors, Field, H1, H2, Loading, Muted, Notice, Screen } from '@/components/ui';
+import { Button, Card, colors, Field, H2, Loading, Muted, Notice, Screen, ui } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
-  canCreateKinds, canEdit, draftOf, isoDate, KIND_LABEL, needsOutcome, OUTCOMES, reminderPresets, validateOutcome, whenLabel,
-  type Outcome, type Role,
+  canCreateKinds, canEdit, canSeeAll, draftOf, isoDate, KIND_LABEL, LOSS_REASONS, needsOutcome, needsPrep, OUTCOMES, reminderPresets,
+  timeLabel, validateOutcome, whenLabel, type LossCategory, type Outcome, type Role,
 } from '@/lib/calendar';
-import { addReminder, deleteAppointment, deleteReminder, fetchAppointment, fetchPeople, saveAppointment, saveOutcome } from '@/lib/calendar-data';
+import {
+  addReminder, deleteAppointment, deleteReminder, fetchAppointment, fetchPeople, markArrived, markTaken, saveAppointment, saveOutcome, savePrep,
+} from '@/lib/calendar-data';
 import { useLive } from '@/lib/data';
 import { eurCents } from '@/lib/format';
 
 const yn = (v: boolean | null) => (v == null ? '–' : v ? 'Ja' : 'Nein');
+const mins = (from: string, to: number) => Math.max(0, Math.floor((to - new Date(from).getTime()) / 60000));
 
 export default function Termin() {
   const { id: raw } = useLocalSearchParams<{ id: string }>();
@@ -29,12 +33,18 @@ export default function Termin() {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [category, setCategory] = useState<LossCategory | null>(null);
   const [reason, setReason] = useState<string | null>(null);
   const [remNote, setRemNote] = useState('');
   const [remDate, setRemDate] = useState(isoDate(new Date()));
   const [remTime, setRemTime] = useState('');
   const [msg, setMsg] = useState<{ tone: 'good' | 'danger'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
 
   if (!data || !profile)
     return error ? (
@@ -58,8 +68,14 @@ export default function Termin() {
 
   const names = Object.fromEntries(data.people.map((p) => [p.id, p.full_name]));
   const editable = canEdit(role, profile.id, a);
+  const own = a.seller_id === profile.id;
+  // Vorbereiten: der eigene Verkäufer (auch bei Auslieferungen) und wer den Termin ändern darf
+  const canPrep = own || editable;
+  // „Kunde ist da“: Empfang, Dispo, Admin und der eigene Verkäufer
+  const canArrive = own || canSeeAll(role);
   const sale = a.kind === 'verkauf';
-  const started = new Date(a.starts_at).getTime() <= Date.now();
+  const started = new Date(a.starts_at).getTime() <= now;
+  const sameDay = isoDate(new Date(a.starts_at)) === isoDate(new Date(now));
   const back = () => (router.canGoBack() ? router.back() : router.replace('/kalender'));
 
   async function run(fn: () => PromiseLike<{ message: string } | null>, ok: string) {
@@ -76,7 +92,6 @@ export default function Termin() {
     return (
       <Screen>
         <CalendarTopBar />
-        <H1>Termin bearbeiten</H1>
         <AppointmentForm
           id={a.id}
           initial={draftOf(a)}
@@ -95,14 +110,16 @@ export default function Termin() {
   }
 
   const outcomeNow = outcome ?? a.outcome;
+  const categoryNow = category ?? a.outcome_category;
   async function submitOutcome() {
     const why = reason ?? a!.outcome_reason ?? '';
-    const err = validateOutcome(outcomeNow, why);
+    const err = validateOutcome(outcomeNow, why, categoryNow);
     if (err) return setMsg({ tone: 'danger', text: err });
-    const ok = await run(() => saveOutcome(a!.id, outcomeNow!, why), 'Ergebnis gespeichert.');
+    const ok = await run(() => saveOutcome(a!.id, outcomeNow!, why, categoryNow), 'Ergebnis gespeichert.');
     if (ok) {
       setOutcome(null);
       setReason(null);
+      setCategory(null);
     }
   }
 
@@ -118,16 +135,53 @@ export default function Termin() {
 
   const reminders = data.reminders;
   const presets = reminderPresets(a.starts_at);
+  const waiting = a.arrived_at && !a.taken_at && !a.outcome ? mins(a.arrived_at, now) : null;
+  const vehicleText = `#${a.stock_no}${a.vehicle_label ? ` ${a.vehicle_label}` : ''}`;
+  const newAppointmentLink = `/kalender/neu?art=verkauf&kunde=${encodeURIComponent(a.customer_name)}&nr=${a.stock_no}`;
 
   return (
     <Screen>
       <CalendarTopBar />
-      <View style={{ gap: 6 }}>
-        <Tag text={KIND_LABEL[a.kind]} tone={sale ? 'accent' : 'blue'} />
-        <H1>{a.customer_name}</H1>
-        <Text style={styles.when}>{whenLabel(a.starts_at)} Uhr</Text>
+
+      <View style={[styles.hero, !sale && styles.heroBlue]} {...ui(sale ? 'hero' : 'hero-blue')}>
+        <View {...ui('hero-orb')} />
+        <Text style={styles.heroKind}>{sale ? '🤝 ' : '🚚 '}{KIND_LABEL[a.kind]}</Text>
+        <Text style={styles.heroName}>{a.customer_name}</Text>
+        <Text style={styles.heroWhen}>{whenLabel(a.starts_at)} Uhr</Text>
+        <Text style={styles.heroVehicle}>🚗 {vehicleText}</Text>
+        <View style={styles.heroSeller}>
+          <Avatar id={a.seller_id} name={names[a.seller_id] ?? '?'} size={26} />
+          <Text style={styles.heroSellerText}>{names[a.seller_id] ?? '–'}</Text>
+        </View>
       </View>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+
+      {/* Kunde ist da / Wartezeit */}
+      {canArrive && !a.outcome && (a.arrived_at || sameDay) && (
+        <View style={[styles.arrive, a.arrived_at ? (a.taken_at ? styles.arriveDone : styles.arriveWait) : null]} {...ui('card')}>
+          {!a.arrived_at ? (
+            <Pressable accessibilityRole="button" onPress={() => run(() => markArrived(a.id), 'Verkäufer wurde benachrichtigt.')} style={styles.arriveBtn} {...ui('btn-primary')}>
+              <Text style={styles.arriveBtnText}>🔔 Kunde ist da</Text>
+            </Pressable>
+          ) : (
+            <>
+              <Text style={styles.arriveTitle}>
+                {a.taken_at
+                  ? `✓ Übernommen um ${timeLabel(a.taken_at)} (Wartezeit ${mins(a.arrived_at, new Date(a.taken_at).getTime())} Min.)`
+                  : `⏱️ Kunde wartet seit ${waiting} Min.`}
+              </Text>
+              <Muted>
+                Da seit {timeLabel(a.arrived_at)} Uhr{a.arrived_by && names[a.arrived_by] ? `, gemeldet von ${names[a.arrived_by]}` : ''}.
+                {!a.taken_at ? ' Ab 10 Minuten bekommt der Chef eine Nachricht.' : ''}
+              </Muted>
+              <View style={styles.buttons}>
+                {!a.taken_at && (own || role === 'admin') && <Button small title="Kunde übernommen" busy={busy} onPress={() => run(() => markTaken(a.id), 'Übernommen.')} />}
+                {!a.taken_at && <Button small variant="ghost" title="Doch nicht da" onPress={() => run(() => markArrived(a.id, false), 'Zurückgenommen.')} />}
+              </View>
+            </>
+          )}
+        </View>
+      )}
 
       {sale && a.prequalified === false && !a.outcome && (
         <Card style={{ borderColor: colors.danger, borderWidth: 2 }}>
@@ -137,35 +191,66 @@ export default function Termin() {
         </Card>
       )}
 
+      {/* Fahrzeug vorbereiten */}
+      {!a.outcome && (
+        <Card style={needsPrep(a) && canPrep ? { borderColor: colors.danger, borderWidth: 2 } : undefined}>
+          <H2>🧽 Fahrzeug vorbereitet?</H2>
+          {canPrep ? (
+            <>
+              <Check label="Bremsen freigebremst" on={a.prep_brakes} onPress={() => run(() => savePrep(a.id, !a.prep_brakes, a.prep_washed), 'Gespeichert.')} />
+              <Check label="Fahrzeug gewaschen" on={a.prep_washed} onPress={() => run(() => savePrep(a.id, a.prep_brakes, !a.prep_washed), 'Gespeichert.')} />
+              <Muted>{a.prepared_at ? `Fertig vorbereitet um ${timeLabel(a.prepared_at)} Uhr.` : 'Pflicht vor jedem Termin. 2 Stunden vorher kommt eine Erinnerung, wenn es nicht abgehakt ist.'}</Muted>
+            </>
+          ) : (
+            <Text style={[styles.value, { textAlign: 'left', color: a.prepared_at ? colors.good : colors.danger }]}>
+              {a.prepared_at ? `✓ Vorbereitet (${timeLabel(a.prepared_at)} Uhr)` : `✗ Noch nicht vorbereitet${a.prep_brakes ? ' (Bremsen ✓)' : ''}${a.prep_washed ? ' (gewaschen ✓)' : ''}`}
+            </Text>
+          )}
+        </Card>
+      )}
+
+      {/* Ergebnis */}
       {sale && editable && (started || a.outcome) && (
         <Card style={needsOutcome(a) ? { borderColor: colors.danger, borderWidth: 2 } : undefined}>
           <H2>📝 Ergebnis</H2>
           {needsOutcome(a) && <Muted>Pflicht: Wie ist der Termin ausgegangen?</Muted>}
-          <Choice value={outcomeNow} options={OUTCOMES} onChange={setOutcome} />
+          <Choice value={outcomeNow} options={a.arrived_at ? OUTCOMES.filter((o) => o.key !== 'nicht_erschienen') : OUTCOMES} onChange={setOutcome} />
           {outcomeNow === 'nicht_abgeschlossen' && (
-            <Field
-              label="Warum nicht abgeschlossen? (Pflicht)"
-              placeholder="z. B. Rate zu hoch, will noch vergleichen …"
-              value={reason ?? a.outcome_reason ?? ''}
-              onChangeText={setReason}
-              multiline
-              style={{ minHeight: 70, textAlignVertical: 'top' }}
-            />
+            <>
+              <Choice label="Warum nicht? (Pflicht)" value={categoryNow} options={LOSS_REASONS} onChange={setCategory} />
+              <Field
+                label="In eigenen Worten (Pflicht)"
+                placeholder="z. B. Rate 50 € über Budget, will mit Partnerin sprechen …"
+                value={reason ?? a.outcome_reason ?? ''}
+                onChangeText={setReason}
+                multiline
+                style={{ minHeight: 70, textAlignVertical: 'top' }}
+              />
+            </>
           )}
-          {(outcome !== null || reason !== null) && <Button title="Ergebnis speichern" busy={busy} onPress={submitOutcome} />}
+          {(outcome !== null || reason !== null || category !== null) && <Button title="Ergebnis speichern" busy={busy} onPress={submitOutcome} />}
+          {a.outcome === 'abgeschlossen' && own && (
+            <Button title="🏆 Verkauf jetzt eintragen" onPress={() => router.push(`/neu?fahrzeug=${encodeURIComponent(vehicleText)}`)} />
+          )}
+          {(a.outcome === 'nicht_abgeschlossen' || a.outcome === 'nicht_erschienen') && (
+            <>
+              <Muted>Nachfassen: Eine Erinnerung in 2 Tagen um 10 Uhr ist automatisch gesetzt (siehe unten).</Muted>
+              <Button small variant="ghost" title="Neuen Termin mit diesem Kunden" onPress={() => router.push(newAppointmentLink)} />
+            </>
+          )}
         </Card>
       )}
       {sale && !editable && a.outcome && (
         <Card>
           <H2>Ergebnis</H2>
-          <Text style={styles.value}>{OUTCOMES.find((o) => o.key === a.outcome)?.label}</Text>
-          {a.outcome_reason ? <Muted>Grund: {a.outcome_reason}</Muted> : null}
+          <Text style={[styles.value, { textAlign: 'left' }]}>{OUTCOMES.find((o) => o.key === a.outcome)?.label}</Text>
+          {a.outcome_category ? <Muted>{LOSS_REASONS.find((r) => r.key === a.outcome_category)?.label}</Muted> : null}
+          {a.outcome_reason ? <Muted>„{a.outcome_reason}“</Muted> : null}
         </Card>
       )}
 
       <Card>
-        <Row k="Verkäufer" v={names[a.seller_id] ?? '–'} />
-        <Row k="Fahrzeug" v={`#${a.stock_no}${a.vehicle_label ? ` · ${a.vehicle_label}` : ''}`} />
+        <H2>Details</H2>
         {sale && (
           <>
             <Row k="Vorqualifiziert" v={yn(a.prequalified)} />
@@ -252,6 +337,15 @@ export default function Termin() {
   );
 }
 
+function Check({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={onPress} style={[styles.check, on && styles.checkOn]} {...ui('chip')}>
+      <View style={[styles.box, on && styles.boxOn]}>{on ? <Text style={styles.tick}>✓</Text> : null}</View>
+      <Text style={[styles.checkText, on && { color: colors.good }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <View style={styles.row}>
@@ -262,8 +356,27 @@ function Row({ k, v }: { k: string; v: string }) {
 }
 
 const styles = StyleSheet.create({
-  when: { fontSize: 18, fontWeight: '700', color: colors.muted },
+  hero: { borderRadius: 22, padding: 18, gap: 4, backgroundColor: colors.accent, overflow: 'hidden' },
+  heroBlue: { backgroundColor: '#1f5fa8' },
+  heroKind: { color: 'rgba(255,255,255,0.85)', fontWeight: '800', fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.8 },
+  heroName: { color: '#fff', fontWeight: '900', fontSize: 30, letterSpacing: -0.3 },
+  heroWhen: { color: '#fff', fontWeight: '700', fontSize: 18 },
+  heroVehicle: { color: '#fff', fontWeight: '600', fontSize: 15, opacity: 0.95, marginTop: 4 },
+  heroSeller: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  heroSellerText: { color: '#fff', fontWeight: '800' },
+  arrive: { borderRadius: 18, padding: 14, gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  arriveWait: { borderColor: '#d9480f', borderWidth: 2 },
+  arriveDone: { borderColor: colors.good, borderWidth: 2 },
+  arriveBtn: { backgroundColor: colors.accent, borderRadius: 14, paddingVertical: 18, alignItems: 'center' },
+  arriveBtnText: { color: '#fff', fontWeight: '900', fontSize: 20, letterSpacing: 0.4 },
+  arriveTitle: { fontWeight: '900', fontSize: 18, color: colors.fg },
   warn: { fontSize: 17, fontWeight: '800', color: colors.danger },
+  check: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  checkOn: { borderColor: colors.good, backgroundColor: colors.goodSoft },
+  box: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
+  boxOn: { backgroundColor: colors.good, borderColor: colors.good },
+  tick: { color: '#fff', fontWeight: '900' },
+  checkText: { fontWeight: '700', fontSize: 16, color: colors.fg },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4, borderBottomWidth: 1, borderColor: colors.line },
   key: { color: colors.muted, fontWeight: '600', flexShrink: 1 },
   value: { color: colors.fg, fontWeight: '600', flexShrink: 1, textAlign: 'right' },

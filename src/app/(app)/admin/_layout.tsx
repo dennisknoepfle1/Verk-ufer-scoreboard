@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 const NAV = [
   { href: '/admin', label: 'Verkäufe' },
   { href: '/admin/kalender', label: 'Kalender' },
+  { href: '/admin/termine', label: 'Termin-Quote' },
   { href: '/admin/prozesse', label: 'Prozessboard' },
   { href: '/admin/team', label: 'Team und Ziele' },
   { href: '/admin/statistik', label: 'Statistik' },
@@ -17,6 +18,7 @@ const NAV = [
   { href: '/admin/einkauf', label: 'Einkäufer' },
   { href: '/admin/standzeit', label: 'Standzeit' },
   { href: '/admin/anzeige', label: 'Büro-Anzeige' },
+  { href: '/admin/vorschau', label: '👁️ Vorschau' },
 ] as const;
 
 export default function AdminLayout() {

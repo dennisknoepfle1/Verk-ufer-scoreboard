@@ -6,7 +6,7 @@ const CONFETTI_COLORS = [RED, '#ffffff', '#f2c94c', '#ff6b72', '#c9d3dd'];
 const DURATION = 7000;
 const useNative = Platform.OS !== 'web';
 
-export type CelebrationInfo = { key: string; name: string; vehicle: string };
+export type CelebrationInfo = { key: string; name: string; vehicle: string; kicker?: string };
 
 /** Vollbild-Jubel für die Büro-Anzeige: Name groß, Konfetti, nach einigen Sekunden ausblenden. */
 export function Celebration({ info, onDone, scale = 1 }: { info: CelebrationInfo; onDone: () => void; scale?: number }) {
@@ -36,7 +36,7 @@ export function Celebration({ info, onDone, scale = 1 }: { info: CelebrationInfo
     <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: fade }]} pointerEvents="none">
       {!reduceMotion && <Confetti key={info.key} width={width} height={height} />}
       <Animated.View style={[styles.card, { padding: 40 * scale, gap: 10 * scale, transform: [{ scale: pop }] }]}>
-        <Text style={[styles.kicker, { fontSize: 28 * scale }]}>NEUER VERKAUF!</Text>
+        <Text style={[styles.kicker, { fontSize: 28 * scale }]}>{info.kicker ?? 'NEUER VERKAUF!'}</Text>
         <Text style={[styles.name, { fontSize: 84 * scale }]} numberOfLines={1} adjustsFontSizeToFit>
           {info.name}
         </Text>

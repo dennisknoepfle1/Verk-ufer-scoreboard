@@ -10,7 +10,7 @@ import { useLive } from '@/lib/data';
 
 export default function NeuerTermin() {
   const { profile } = useAuth();
-  const { art, datum } = useLocalSearchParams<{ art?: string; datum?: string }>();
+  const { art, datum, kunde, nr } = useLocalSearchParams<{ art?: string; datum?: string; kunde?: string; nr?: string }>();
   const role = (profile?.role ?? 'seller') as Role;
   const kinds = canCreateKinds(role);
   const { data: people } = useLive(() => fetchPeople(), []);
@@ -35,7 +35,7 @@ export default function NeuerTermin() {
       <CalendarTopBar />
       <H1>{kind === 'auslieferung' ? 'Auslieferung eintragen' : 'Verkaufstermin eintragen'}</H1>
       <AppointmentForm
-        initial={emptyDraft(kind, role === 'seller' ? profile.id : '', date)}
+        initial={{ ...emptyDraft(kind, role === 'seller' ? profile.id : '', date), customer_name: typeof kunde === 'string' ? kunde.slice(0, 120) : '', stock: typeof nr === 'string' ? nr.slice(0, 7) : '' }}
         kinds={kinds}
         sellers={sellers}
         onSaved={(id) => router.replace(`/kalender/${id}`)}

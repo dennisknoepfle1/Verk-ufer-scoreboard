@@ -1,5 +1,6 @@
 // Datenzugriff für den gemeinsamen Kalender. Wer was sieht, regelt die Datenbank (siehe Migration calendar).
-import type { Appointment, Outcome, Reminder, Role } from './calendar';
+import type { Appointment, LossCategory, Outcome, Reminder, Role, VehicleInfo } from './calendar';
+import { inStock } from './mobile-match';
 import { stockNoOfTitle } from './calendar';
 import { supabase } from './supabase';
 
@@ -78,12 +79,71 @@ export async function deleteAppointment(id: number) {
   return error;
 }
 
-export async function saveOutcome(id: number, outcome: Outcome, reason: string) {
+export async function saveOutcome(id: number, outcome: Outcome, reason: string, category: LossCategory | null) {
+  const lost = outcome === 'nicht_abgeschlossen';
   const { error } = await supabase
     .from('appointments')
-    .update({ outcome, outcome_reason: outcome === 'nicht_abgeschlossen' ? reason.trim() : null })
+    .update({ outcome, outcome_reason: lost ? reason.trim() : null, outcome_category: lost ? category : null })
     .eq('id', id);
   return error;
+}
+
+/** Fahrzeug vorbereitet: Bremsen freigebremst, gewaschen. */
+export async function savePrep(id: number, brakes: boolean, washed: boolean) {
+  const { error } = await supabase.rpc('set_prep', { p_id: id, p_brakes: brakes, p_washed: washed });
+  return error;
+}
+
+/** Kunde ist da (Empfang, Dispo, Admin, eigener Verkäufer); false nimmt es zurück. */
+export async function markArrived(id: number, arrived = true) {
+  const { error } = await supabase.rpc('mark_arrived', { p_id: id, p_arrived: arrived });
+  return error;
+}
+
+/** Verkäufer hat den wartenden Kunden übernommen (stoppt die Wartezeit-Uhr). */
+export async function markTaken(id: number) {
+  const { error } = await supabase.rpc('mark_taken', { p_id: id });
+  return error;
+}
+
+export type Today = { total: number; arrived: number; won: number; last_win_at: string | null; last_win_seller: string | null; last_win_vehicle: string | null };
+
+/** Büro-Anzeige: Verkaufstermine heute im Haus und der letzte Abschluss. */
+export async function fetchToday(): Promise<Today | null> {
+  const { data, error } = await supabase.rpc('calendar_today');
+  if (error) throw error;
+  return (data?.[0] as Today) ?? null;
+}
+
+export type Conflict = { conflict: 'verkaeufer' | 'fahrzeug'; starts_at: string; seller_name: string; customer_name: string | null };
+
+/** Andere Termine desselben Verkäufers (±60 Min.) oder mit demselben Fahrzeug (±90 Min.). */
+export async function fetchConflicts(sellerId: string, stock: string, startsAt: string, exclude?: number): Promise<Conflict[]> {
+  const { data, error } = await supabase.rpc('appointment_conflicts', { p_seller: sellerId, p_stock: stock, p_start: startsAt, p_exclude: exclude ?? null });
+  if (error) return [];
+  return (data ?? []) as Conflict[];
+}
+
+/** Asana-Stand je Bestandsnummer (neueste passende Aufgabe, im Bestand bevorzugt). */
+export async function fetchVehicleInfo(stocks: string[]): Promise<Record<string, VehicleInfo>> {
+  const uniq = [...new Set(stocks)].filter((n) => /^\d+$/.test(n));
+  if (uniq.length === 0) return {};
+  const { data, error } = await supabase
+    .from('asana_deliveries')
+    .select('name, section, completed, created_at')
+    .or(uniq.map((n) => `name.ilike.*#${n}*`).join(','))
+    .order('created_at', { ascending: false, nullsFirst: false })
+    .limit(500);
+  if (error) return {};
+  const out: Record<string, VehicleInfo> = {};
+  for (const r of data ?? []) {
+    const no = stockNoOfTitle(r.name);
+    if (!no || !uniq.includes(no)) continue;
+    const v = { name: vehicleShort(r.name), section: r.section, completed: !!r.completed, inStock: inStock({ section: r.section, completed: !!r.completed }) };
+    // Erste Fundstelle ist die neueste; ein Fahrzeug im Bestand hat Vorrang (Nummern werden wiederverwendet).
+    if (!out[no] || (!out[no].inStock && v.inStock)) out[no] = v;
+  }
+  return out;
 }
 
 export async function addReminder(appointmentId: number, at: Date, note: string) {

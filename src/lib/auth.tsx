@@ -12,10 +12,19 @@ export type Profile = {
   status: 'pending' | 'active' | 'inactive';
 };
 
+/** Admin-Vorschau: die App so ansehen, wie sie ein Verkäufer, die Dispo oder der Empfang sieht. */
+export type ViewAs = { role: Profile['role']; id?: string; name?: string };
+
 type AuthState = {
   loading: boolean;
   session: Session | null;
+  /** Wirksames Profil (in der Admin-Vorschau mit der gewählten Rolle). */
   profile: Profile | null;
+  /** Echtes Profil des angemeldeten Nutzers. */
+  realProfile: Profile | null;
+  /** Läuft gerade eine Admin-Vorschau? */
+  preview: ViewAs | null;
+  setPreview: (v: ViewAs | null) => void;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -42,6 +51,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const loadedFor = useRef<string | null>(null);
+  const [viewAs, setViewAs] = useState<ViewAs | null>(() => {
+    try {
+      return JSON.parse(kv.getItem('viewAs') ?? 'null') as ViewAs | null;
+    } catch {
+      return null;
+    }
+  });
+  const setPreview = useCallback((v: ViewAs | null) => {
+    try {
+      if (v) kv.setItem('viewAs', JSON.stringify(v));
+      else kv.setItem('viewAs', 'null');
+    } catch {}
+    setViewAs(v);
+  }, []);
 
   const loadProfile = useCallback(async (s: Session | null) => {
     if (!s) {
@@ -91,13 +114,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, [loadProfile]);
 
+  const preview = profile?.role === 'admin' && viewAs && viewAs.role !== 'admin' ? viewAs : null;
+  const effective: Profile | null =
+    profile && preview ? { ...profile, role: preview.role, id: preview.id ?? profile.id, full_name: preview.name ?? profile.full_name } : profile;
   const value: AuthState = {
     loading,
     session,
-    profile,
+    profile: effective,
+    realProfile: profile,
+    preview,
+    setPreview,
     refreshProfile: () => loadProfile(session),
     signOut: async () => {
       // Dieses Gerät soll nach dem Abmelden keine Verkaufs-Nachrichten mehr bekommen.
+      setPreview(null);
       await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
       await supabase.auth.signOut();
     },

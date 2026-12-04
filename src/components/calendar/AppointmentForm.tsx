@@ -3,7 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 
 import { Button, Card, Field, Muted, Notice } from '@/components/ui';
 import { KIND_LABEL, OUTCOME_BLOCK_CODE, parseStockNo, validateDraft, type Draft, type Kind } from '@/lib/calendar';
-import { lookupStock, saveAppointment, vehicleShort, type Person, type StockMatch } from '@/lib/calendar-data';
+import { fetchConflicts, lookupStock, saveAppointment, vehicleShort, type Conflict, type Person, type StockMatch } from '@/lib/calendar-data';
+import { timeLabel } from '@/lib/calendar';
 import { Choice, DateTimeField, styles, YesNo } from './Inputs';
 
 /** Formular für neue und bestehende Termine. */
@@ -30,7 +31,12 @@ export function AppointmentForm({
   const [matches, setMatches] = useState<StockMatch[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  // Doppelbuchung: erst warnen, beim zweiten Tippen trotzdem speichern.
+  const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
+    setConflicts(null);
+    setD((x) => ({ ...x, [k]: v }));
+  };
   const sale = d.kind === 'verkauf';
 
   // Fahrzeug zur Bestandsnummer in Asana nachschlagen (kurz nach dem Tippen).
@@ -63,6 +69,14 @@ export function AppointmentForm({
       return;
     }
     setBusy(true);
+    if (!conflicts) {
+      const c = await fetchConflicts(String(v.row.seller_id), String(v.row.stock_no), String(v.row.starts_at), id);
+      if (c.length > 0) {
+        setBusy(false);
+        setConflicts(c);
+        return;
+      }
+    }
     const { id: newId, error: e } = await saveAppointment({ ...v.row, vehicle_label: vehicle }, id);
     setBusy(false);
     if (e || !newId) {
@@ -139,7 +153,20 @@ export function AppointmentForm({
       {!id && <Muted>Erinnerungen kannst du nach dem Speichern im Termin setzen.</Muted>}
 
       {error && <Notice tone="danger">{error}</Notice>}
-      <Button title="Speichern" onPress={save} busy={busy} />
+      {conflicts && conflicts.length > 0 && (
+        <Notice tone="danger">
+          {'⚠️ Achtung, Doppelbuchung:\n'}
+          {conflicts
+            .map((c) =>
+              c.conflict === 'verkaeufer'
+                ? `• ${c.seller_name} hat um ${timeLabel(c.starts_at)} Uhr schon einen Termin${c.customer_name ? ` (${c.customer_name})` : ''}.`
+                : `• Fahrzeug #${parseStockNo(d.stock)} ist um ${timeLabel(c.starts_at)} Uhr schon bei ${c.seller_name} eingeplant.`,
+            )
+            .join('\n')}
+          {'\nTrotzdem speichern? Dann noch einmal auf Speichern tippen.'}
+        </Notice>
+      )}
+      <Button title={conflicts?.length ? 'Trotzdem speichern' : 'Speichern'} onPress={save} busy={busy} />
       <Button variant="ghost" title="Abbrechen" onPress={onCancel} />
     </Card>
   );

@@ -37,7 +37,8 @@ export default function Scoreboard() {
 
   if (profile?.role === 'admin') return <Redirect href="/admin" />;
   // Dispo und Empfang arbeiten nur mit dem Kalender.
-  if (profile?.role === 'dispo' || profile?.role === 'reception') return <Redirect href="/kalender" />;
+  if (profile?.role === 'dispo') return <Redirect href="/kalender" />;
+  if (profile?.role === 'reception') return <Redirect href="/empfang" />;
   const pendingBox = pending.length > 0 && (
     <View style={styles.pending} {...ui('card')}>
           <Text style={styles.pendingTitle}>

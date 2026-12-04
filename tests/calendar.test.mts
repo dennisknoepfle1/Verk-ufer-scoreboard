@@ -25,6 +25,8 @@ test('Beträge', () => {
 test('Rechte', () => {
   assert.deepEqual(canCreateKinds('reception'), []);
   assert.deepEqual(canCreateKinds('dispo'), ['auslieferung']);
+  assert.deepEqual(canCreateKinds('seller'), ['verkauf']);
+  assert.equal(canEdit('seller', 'a', { kind: 'auslieferung', seller_id: 'a' }), false);
   assert.equal(canEdit('seller', 'a', { kind: 'verkauf', seller_id: 'b' }), false);
   assert.equal(canEdit('dispo', 'd', { kind: 'auslieferung', seller_id: 'b' }), true);
   assert.equal(canEdit('dispo', 'd', { kind: 'verkauf', seller_id: 'b' }), false);
@@ -57,7 +59,8 @@ test('Auslieferung braucht nur Kunde, Fahrzeug, Zeit', () => {
 test('Ergebnis: Grund ist Pflicht bei nicht abgeschlossen', () => {
   assert.ok(validateOutcome(null, ''));
   assert.ok(validateOutcome('nicht_abgeschlossen', ' '));
-  assert.equal(validateOutcome('nicht_abgeschlossen', 'Rate zu hoch'), null);
+  assert.ok(validateOutcome('nicht_abgeschlossen', 'Rate zu hoch'), 'Auswahl fehlt');
+  assert.equal(validateOutcome('nicht_abgeschlossen', 'Rate zu hoch', 'preis'), null);
   assert.equal(validateOutcome('nicht_erschienen', ''), null);
 });
 
@@ -87,4 +90,67 @@ test('Erinnerungs-Schnellwahl nur zwischen jetzt und Termin', () => {
   assert.equal(reminderPresets(new Date(2026, 11, 8, 11).toISOString(), now).length, 3, 'gleiche Zeit nur einmal');
   const q = reminderPresets(new Date(2026, 11, 7, 18).toISOString(), now).map((x) => x.label);
   assert.deepEqual(q, ['In 1 Stunde', 'Heute 17 Uhr']);
+});
+
+import { calcStats, lossReasons, provisioning, needsPrep, type Appointment } from '../src/lib/calendar.ts';
+
+const mk = (o: Partial<Appointment>): Appointment => ({
+  id: 1, kind: 'verkauf', seller_id: 's1', starts_at: '2026-12-01T10:00:00Z', customer_name: 'K', stock_no: '1', vehicle_label: null,
+  prequalified: true, partner_joins: false, trade_in: false, trade_in_financed: null, trade_in_price: null, wanted_financing: false,
+  monthly_rate: null, notes: '', outcome: null, outcome_reason: null, outcome_category: null, arrived_at: null, arrived_by: null, taken_at: null,
+  prep_brakes: false, prep_washed: false, prepared_at: null, created_by: 's1', created_at: '2026-11-30T10:00:00Z', ...o,
+});
+
+test('Abschlussquote ohne No-Shows, getrennt nach vorqualifiziert', () => {
+  const now = new Date('2026-12-05T00:00:00Z');
+  const [s] = calcStats([
+    mk({ outcome: 'abgeschlossen' }),
+    mk({ outcome: 'abgeschlossen', prequalified: false }),
+    mk({ outcome: 'nicht_abgeschlossen', prequalified: false, outcome_category: 'preis' }),
+    mk({ outcome: 'nicht_erschienen' }),
+    mk({}),
+    mk({ starts_at: '2026-12-09T10:00:00Z' }), // Zukunft zählt nicht
+    mk({ kind: 'auslieferung' }),
+  ], now);
+  assert.equal(s.appointments, 5);
+  assert.equal(s.quote, 67);
+  assert.equal(s.showRate, 75);
+  assert.equal(s.open, 1);
+  assert.deepEqual(s.prequal, { decided: 1, won: 1 });
+  assert.deepEqual(s.notPrequal, { decided: 2, won: 1 });
+});
+
+test('Verlustgründe zählen', () => {
+  const r = lossReasons([
+    mk({ outcome: 'nicht_abgeschlossen', outcome_category: 'preis', outcome_reason: 'Rate' }),
+    mk({ outcome: 'nicht_abgeschlossen', outcome_category: 'preis', outcome_reason: 'zu teuer' }),
+    mk({ outcome: 'nicht_abgeschlossen', outcome_category: 'partner', outcome_reason: 'Frau' }),
+  ]);
+  assert.deepEqual(r.map((x) => [x.key, x.count]), [['preis', 2], ['partner', 1]]);
+  assert.deepEqual(r[0].examples, ['Rate', 'zu teuer']);
+});
+
+test('Fahrzeug bereitstellen: verkauft und doppelt gebucht', () => {
+  const list = [
+    mk({ id: 1, stock_no: '164', seller_id: 'a', starts_at: '2026-12-05T10:00:00Z' }),
+    mk({ id: 2, stock_no: '164', seller_id: 'b', starts_at: '2026-12-05T10:30:00Z', prepared_at: 'x' }),
+    mk({ id: 3, stock_no: '85', kind: 'auslieferung', starts_at: '2026-12-05T12:00:00Z' }),
+    mk({ id: 4, stock_no: '7', starts_at: '2026-12-05T13:00:00Z' }),
+  ];
+  const p = provisioning(list, {
+    '164': { name: 'VW Tiguan', section: 'FZG.-Verkauf (Bestand)', completed: false, inStock: true },
+    '85': { name: 'BMW 320d', section: 'Auslieferung', completed: false, inStock: false },
+    '7': { name: 'Golf', section: 'Auslieferung', completed: false, inStock: false },
+  });
+  assert.deepEqual(p.map((x) => [x.stock, x.warnings, x.prepared]), [
+    ['164', ['doppelt'], false],
+    ['85', [], false],
+    ['7', ['verkauft'], false],
+  ]);
+});
+
+test('Vorbereitung offen', () => {
+  const now = new Date('2026-12-05T09:00:00Z');
+  assert.equal(needsPrep(mk({ starts_at: '2026-12-05T10:00:00Z' }), now), true);
+  assert.equal(needsPrep(mk({ starts_at: '2026-12-05T10:00:00Z', prepared_at: 'x' }), now), false);
 });

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 
 import { Celebration, type CelebrationInfo } from '@/components/Celebration';
+import { fetchToday } from '@/lib/calendar-data';
 import { Race } from '@/components/Race';
 import { Logo, ui } from '@/components/ui';
 import { badgeIcons, type BadgeKey } from '@/lib/badges';
@@ -45,6 +46,13 @@ export default function Buero() {
     ]);
     return { rows, latest, team, ratings, setting, badges, feed };
   }, [month]);
+
+  // Kalender: Verkaufstermine heute im Haus (getrennt geladen, darf die Anzeige nie aufhalten).
+  const { data: today, reload: reloadToday } = useLive(() => fetchToday().catch(() => null), []);
+  useEffect(() => {
+    const t = setInterval(reloadToday, 15_000);
+    return () => clearInterval(t);
+  }, [reloadToday]);
 
   // Asana-Stand für die Einkäufer-Ansicht getrennt laden: Hakt Asana, läuft die Anzeige ganz normal weiter.
   const { data: deliv } = useLive(fetchDeliveries, []);
@@ -90,6 +98,16 @@ export default function Buero() {
     }
     lastSeen.current = stamp;
   }, [data]);
+  // Jubel auch, wenn ein Verkaufstermin als „abgeschlossen“ eingetragen wird.
+  const lastWin = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!today) return;
+    const stamp = today.last_win_at ?? null;
+    if (lastWin.current !== undefined && stamp && stamp !== lastWin.current && today.last_win_seller) {
+      setParty({ key: `win-${stamp}`, name: today.last_win_seller, vehicle: today.last_win_vehicle ?? '', kicker: 'TERMIN ABGESCHLOSSEN! 🤝' });
+    }
+    lastWin.current = stamp;
+  }, [today]);
   const endParty = useCallback(() => setParty(null), []);
 
   const rows = data?.rows ?? [];
@@ -126,10 +144,19 @@ export default function Buero() {
           </View>
           <Text style={[styles.title, { fontSize: 44 * s }]}>{view === 'rennen' ? 'MONATS-RENNEN' : view === 'einkauf' ? 'EINKÄUFER-RANGLISTE' : 'VERKÄUFER-RANGLISTE'}</Text>
         </View>
-        <Text style={[styles.muted, { fontSize: 20 * s }]}>
-          {view === 'rennen' ? 'Ziellinie = Monatsziel · ' : view === 'einkauf' ? 'Eingekaufte Fahrzeuge laut Asana · ' : ''}
-          {monthLabel(month)}
-        </Text>
+        <View style={{ alignItems: 'flex-end', gap: 6 * s }}>
+          <Text style={[styles.muted, { fontSize: 20 * s }]}>
+            {view === 'rennen' ? 'Ziellinie = Monatsziel · ' : view === 'einkauf' ? 'Eingekaufte Fahrzeuge laut Asana · ' : ''}
+            {monthLabel(month)}
+          </Text>
+          {view !== 'einkauf' && today && today.total > 0 && (
+            <Text style={[styles.cell, { fontSize: 22 * s }]} {...ui('tv-today')}>
+              📅 Heute im Haus: {today.total} {today.total === 1 ? 'Termin' : 'Termine'}
+              {today.arrived ? <Text style={{ color: tv.muted }}> · {today.arrived} Kunden da</Text> : null}
+              {today.won ? <Text style={{ color: tv.gold }}> · 🏆 {today.won} abgeschlossen</Text> : null}
+            </Text>
+          )}
+        </View>
       </View>
       {view !== 'einkauf' && teamTarget > 0 && (
         <View style={[styles.team, { paddingVertical: 12 * s, paddingHorizontal: 18 * s, gap: 20 * s }]} {...ui('team')}>
