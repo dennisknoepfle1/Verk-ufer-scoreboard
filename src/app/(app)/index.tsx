@@ -8,7 +8,7 @@ import { usePendingSales } from '@/lib/pending';
 import { KudosFeed } from '@/components/KudosFeed';
 import { PushCard } from '@/components/PushCard';
 import { BADGES, badgeIcons, type BadgeKey } from '@/lib/badges';
-import { fetchBadges, fetchCurrentRates, fetchFeed, fetchLeaderboard, fetchRatings, fetchSales, fetchTeamProgress, useLive } from '@/lib/data';
+import { fetchBadges, fetchCurrentRates, fetchFeed, fetchLeaderboard, fetchPackageBonus, fetchRatings, fetchSales, fetchTeamProgress, useLive } from '@/lib/data';
 import { dateLabel, eur, eurCents, firstName, monthLabel, monthStart, shiftMonth } from '@/lib/format';
 import { gapToNextRank, goalProgress, isFlatModel } from '@/lib/scoring';
 import { stars } from '@/lib/stats';
@@ -18,7 +18,7 @@ export default function Scoreboard() {
   const { saved, queued } = useLocalSearchParams<{ saved?: string; queued?: string }>();
   const month = monthStart();
   const { data, error, reload } = useLive(async () => {
-    const [rows, team, ratings, badges, feed, rates, mySales] = await Promise.all([
+    const [rows, team, ratings, badges, feed, rates, mySales, bonus] = await Promise.all([
       fetchLeaderboard(month),
       fetchTeamProgress(month),
       fetchRatings(month),
@@ -27,8 +27,9 @@ export default function Scoreboard() {
       fetchCurrentRates().catch(() => null),
       // Verkäufer sehen hier nur ihre eigenen Verkäufe (Zugriffsregel der Datenbank).
       fetchSales(month, shiftMonth(month, 1)).catch(() => []),
+      fetchPackageBonus(month).catch(() => []),
     ]);
-    return { rows, team, ratings, badges, feed, rates, mySales };
+    return { rows, team, ratings, badges, feed, rates, mySales, bonus };
   }, [month]);
   const rows = data?.rows;
   const { pending, flush, discard } = usePendingSales(profile?.id, reload);
@@ -79,8 +80,13 @@ export default function Scoreboard() {
   const myBadges = profile ? badges[profile.id] ?? [] : [];
   const rates = data?.rates;
   const flat = rates ? isFlatModel(rates) : false;
+  // Fester Zertifikats-Anteil je Verkauf (nur noch November); ab Dezember läuft alles über die Paket-Stufe.
   const certifiedSales = (data?.mySales ?? []).filter((s) => s.seller_id === profile?.id && s.certified_price > 0);
-  const certifiedBonus = rates ? certifiedSales.reduce((a, s) => a + Math.round(s.certified_price * rates.certified_pct) / 100, 0) : 0;
+  const certifiedBonus = (data?.mySales ?? [])
+    .filter((s) => s.seller_id === profile?.id)
+    .reduce((a, s) => a + (s.commission - (rates?.base_amount ?? 0)), 0);
+  const myBonus = (data?.bonus ?? []).find((b) => b.seller_id === profile?.id) ?? null;
+  const pctText = (n: number) => `${String(n).replace('.', ',')} %`;
 
   return (
     <Screen>
@@ -124,15 +130,31 @@ export default function Scoreboard() {
             </Text>
             <Text style={styles.goalValue}>{eur(me.vehicles * rates.base_amount)}</Text>
           </View>
-          <View style={styles.row}>
-            <Text style={{ color: colors.fg }}>
-              Zertifizierter Gebrauchtwagen{certifiedSales.length ? ` (${certifiedSales.length}×, ${String(rates.certified_pct).replace('.', ',')} %)` : ''}
-            </Text>
-            <Text style={styles.goalValue}>{certifiedBonus ? `+ ${eurCents(certifiedBonus)}` : '–'}</Text>
-          </View>
+          {certifiedBonus > 0.005 && (
+            <View style={styles.row}>
+              <Text style={{ color: colors.fg }}>Zertifizierter Gebrauchtwagen ({certifiedSales.length}×)</Text>
+              <Text style={styles.goalValue}>+ {eurCents(certifiedBonus)}</Text>
+            </View>
+          )}
+          {myBonus && (
+            <>
+              <View style={styles.row}>
+                <Text style={{ color: colors.fg, flexShrink: 1 }}>
+                  Pakete + Zertifikate: {eur(myBonus.revenue)} ({myBonus.package_sales}×) · Stufe {pctText(myBonus.pct)}
+                </Text>
+                <Text style={styles.goalValue}>{myBonus.bonus ? `+ ${eurCents(myBonus.bonus)}` : '–'}</Text>
+              </View>
+              {myBonus.next_min != null && myBonus.next_pct != null && (
+                <Text style={{ color: colors.accent, fontWeight: '700' }}>
+                  Noch {myBonus.next_min - myBonus.vehicles} {myBonus.next_min - myBonus.vehicles === 1 ? 'Fahrzeug' : 'Fahrzeuge'} bis {pctText(myBonus.next_pct)} auf alle Pakete und Zertifikate des Monats
+                  {myBonus.revenue ? ` (dann + ${eurCents(Math.round(myBonus.revenue * myBonus.next_pct) / 100)})` : ''}.
+                </Text>
+              )}
+            </>
+          )}
           <Muted>
             Pro Fahrzeug gibt es {eur(rates.base_amount)} brutto. Für Winterräder, Zulassung und Finanzierung gibt es kein Einzelgeld mehr, sie
-            zählen weiter für deine Quote. Mehr verdienst du nur mit dem zertifizierten Gebrauchtwagen.
+            zählen weiter für deine Quote. Mehr verdienst du mit Paketen (Plus, Premium) und dem GW-Zertifikat: Je nach Fahrzeugen im Monat bekommst du einen Anteil auf alle Pakete und Zertifikate.
           </Muted>
         </View>
       )}

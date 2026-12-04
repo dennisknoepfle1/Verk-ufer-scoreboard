@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
-import type { BoardRow, Rates } from './scoring';
+import type { BoardRow, Rates, Tier } from './scoring';
 import { supabase } from './supabase';
 import { groupBadges, type BadgeKey } from './badges';
 import type { Delivery } from './deliveries';
@@ -19,6 +19,10 @@ export type Sale = {
   registration_price: number;
   certified_class: string | null;
   certified_price: number;
+  /** Paket (seit Dezember 2026): basis / plus / premium, null = nicht angegeben (ältere Verkäufe). */
+  package: string | null;
+  vehicle_class: string | null;
+  package_price: number;
   commission: number;
   customer_rating: number | null;
   profiles?: { full_name: string } | null;
@@ -132,7 +136,41 @@ export async function fetchSales(month: string, nextMonth: string): Promise<Sale
     winter_wheels_price: num(s.winter_wheels_price),
     registration_price: num(s.registration_price),
     certified_price: num(s.certified_price),
+    package_price: num(s.package_price),
     commission: num(s.commission),
+  }));
+}
+
+/** Stufen für Pakete und Zertifikate: ab min_vehicles Fahrzeugen im Monat gibt es pct %. */
+export async function fetchTiers(): Promise<Tier[]> {
+  const { data, error } = await supabase.from('package_tiers').select('min_vehicles, pct').order('min_vehicles');
+  if (error) throw error;
+  return (data ?? []).map((t: any) => ({ min_vehicles: Number(t.min_vehicles), pct: num(t.pct) }));
+}
+
+export type PackageBonusRow = {
+  seller_id: string;
+  full_name: string;
+  vehicles: number;
+  package_sales: number;
+  revenue: number;
+  pct: number;
+  bonus: number;
+  next_min: number | null;
+  next_pct: number | null;
+};
+
+/** Stufe je Verkäufer im Monat (Verkäufer sehen nur sich, Admins alle). */
+export async function fetchPackageBonus(month: string): Promise<PackageBonusRow[]> {
+  const { data, error } = await supabase.rpc('package_bonus', { p_month: month });
+  if (error) throw error;
+  return (data ?? []).map((r: any) => ({
+    ...r,
+    revenue: num(r.revenue),
+    pct: num(r.pct),
+    bonus: num(r.bonus),
+    next_min: r.next_min == null ? null : Number(r.next_min),
+    next_pct: r.next_pct == null ? null : num(r.next_pct),
   }));
 }
 
@@ -190,6 +228,7 @@ export function useLive<T>(load: () => Promise<T>, deps: unknown[]) {
       .channel(`live-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, run)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_goals' }, run)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'package_tiers' }, run)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'team_goals' }, run)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'display_settings' }, run)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'kudos' }, run)

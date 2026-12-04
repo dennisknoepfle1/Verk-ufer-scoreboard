@@ -470,4 +470,54 @@ do $$ begin
   assert (select commission from sales where vehicle = 'Ohne Zertifikat') = 679.90, 'Korrektur rechnet Zertifikat ein';
 end $$;
 reset role;
+-- Pakete ab Dezember 2026: Preis aus Paket + Wagenklasse, Zertifikat nur bei Basis einzeln,
+-- Stufen-Bonus auf Pakete und Zertifikate je nach Fahrzeugen im Monat.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false) is not null as login \gset
+set role authenticated;
+insert into sales (vehicle, package, vehicle_class, sold_on) values ('Plus Mittel', 'plus', 'mittel', '2027-01-02');
+insert into sales (vehicle, package, vehicle_class, certified_class, certified_price, sold_on) values ('Premium mit Zert', 'premium', 'ober', 'ober', 1, '2027-01-02');
+insert into sales (vehicle, package, vehicle_class, certified_class, sold_on) values ('Basis mit Zert', 'basis', 'klein', 'ober', '2027-01-02');
+insert into sales (vehicle, package, vehicle_class, sold_on) values ('Basis ohne', 'basis', 'mittel', '2027-01-02');
+do $$ begin
+  assert (select package_price from sales where vehicle = 'Plus Mittel') = 999, 'Plus Mittelklasse 999';
+  assert (select package_price from sales where vehicle = 'Premium mit Zert') = 1899, 'Premium Oberklasse 1899';
+  assert (select certified_price from sales where vehicle = 'Premium mit Zert') = 0, 'Zertifikat in Premium enthalten';
+  assert (select certified_price from sales where vehicle = 'Basis mit Zert') = 400, 'Zertifikat Kleinwagen 400, Klasse vom Fahrzeug';
+  assert (select certified_class from sales where vehicle = 'Basis mit Zert') = 'klein', 'Zertifikatsklasse = Wagenklasse';
+  assert (select package_price + certified_price from sales where vehicle = 'Basis ohne') = 0, 'Basis kostet nichts';
+  -- unter 20 Fahrzeugen: kein Bonus
+  assert (select bonus from package_bonus('2027-01-01')) = 0, 'Unter 20 kein Bonus';
+  assert (select revenue from package_bonus('2027-01-01')) = 999 + 1899 + 400, 'Umsatz Pakete + Zertifikate';
+  assert (select next_min from package_bonus('2027-01-01')) = 20, 'Nächste Stufe 20';
+  begin
+    insert into sales (vehicle, package, sold_on) values ('Ohne Klasse', 'plus', '2027-01-02');
+    assert false, 'Paket ohne Wagenklasse hätte scheitern müssen';
+  exception when check_violation then null; end;
+end $$;
+-- 16 weitere Verkäufe ohne Paket -> 20 Fahrzeuge -> 5 %
+insert into sales (vehicle, sold_on) select 'Auto ' || g, '2027-01-03' from generate_series(1, 16) g;
+do $$ begin
+  assert (select vehicles from package_bonus('2027-01-01')) = 20, '20 Fahrzeuge';
+  assert (select pct from package_bonus('2027-01-01')) = 5, 'Stufe 5 %';
+  assert (select bonus from package_bonus('2027-01-01')) = 164.90, '5 % von 3298';
+  assert (select commission from leaderboard('2027-01-01') where full_name = 'Jonas') = (select sum(commission) from sales where sold_on >= '2027-01-01') + 164.90, 'Rangliste mit Bonus';
+  begin
+    insert into package_tiers values (40, 30);
+    assert false, 'Verkäufer dürfen Stufen nicht ändern';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+-- Admin korrigiert: Paket nachträglich auf Premium Mittelklasse, Stufe ändern
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false) is not null as login \gset
+set role authenticated;
+update sales set package = 'premium', vehicle_class = 'mittel' where vehicle = 'Basis ohne';
+update package_tiers set pct = 12 where min_vehicles = 20;
+do $$ begin
+  assert (select package_price from sales where vehicle = 'Basis ohne') = 1499, 'Korrektur rechnet Paketpreis neu';
+  assert (select commission from sales where vehicle = 'Basis ohne') = 600, 'Pro Fahrzeug 600 €';
+  assert (select bonus from package_bonus('2027-01-01') where full_name = 'Jonas') = round((3298 + 1499) * 0.12, 2), 'Stufe änderbar';
+  assert (select count(*) from package_bonus('2027-01-01')) = 2, 'Admin sieht alle Verkäufer';
+  assert (select next_min from package_bonus('2027-01-01') where full_name = 'Jonas') = 30, 'Nächste Stufe 30';
+end $$;
+reset role;
 select 'ALLE SQL-TESTS OK' as result;

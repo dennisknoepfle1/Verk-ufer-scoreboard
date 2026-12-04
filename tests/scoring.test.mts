@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcCommission, certifiedPrice, isFlatModel, gapToNextRank, goalProgress, parseEuro, rankBarShare, type BoardRow } from '../src/lib/scoring.ts';
+import { calcCommission, certifiedPrice, isFlatModel, nextTier, packageAmounts, tierPct, gapToNextRank, goalProgress, parseEuro, rankBarShare, type BoardRow } from '../src/lib/scoring.ts';
 
 const rates = { base_amount: 100, bank_pct: 20, winter_wheels_pct: 10, registration_pct: 10, certified_pct: 0 };
 
@@ -15,10 +15,29 @@ test('Provision ab November 2026: 600 € je Fahrzeug + 10 % zertifizierter Gebr
   assert.equal(isFlatModel(flat), true);
   assert.equal(isFlatModel(rates), false);
   assert.equal(calcCommission({ bank_commission: 900, winter_wheels_price: 1000, registration_price: 200 }, flat), 600);
-  assert.equal(calcCommission({ bank_commission: 0, winter_wheels_price: 0, registration_price: 0, certified_price: certifiedPrice('klein') }, flat), 639.9);
-  assert.equal(calcCommission({ bank_commission: 0, winter_wheels_price: 0, registration_price: 0, certified_price: certifiedPrice('mittel') }, flat), 654.9);
-  assert.equal(calcCommission({ bank_commission: 0, winter_wheels_price: 0, registration_price: 0, certified_price: certifiedPrice('ober') }, flat), 679.9);
+  assert.equal(calcCommission({ bank_commission: 0, winter_wheels_price: 0, registration_price: 0, certified_price: 399 }, flat), 639.9);
+  assert.equal(calcCommission({ bank_commission: 0, winter_wheels_price: 0, registration_price: 0, certified_price: 549 }, flat), 654.9);
+  assert.equal(calcCommission({ bank_commission: 0, winter_wheels_price: 0, registration_price: 0, certified_price: 799 }, flat), 679.9);
   assert.equal(certifiedPrice(null), 0);
+});
+
+test('Pakete ab Dezember 2026: Preis aus Paket und Wagenklasse, Zertifikat nur bei Basis', () => {
+  assert.deepEqual(packageAmounts('plus', 'mittel', false), { package_price: 999, certified_price: 0 });
+  assert.deepEqual(packageAmounts('premium', 'ober', true), { package_price: 1899, certified_price: 0 });
+  assert.deepEqual(packageAmounts('basis', 'klein', true), { package_price: 0, certified_price: 400 });
+  assert.deepEqual(packageAmounts('basis', 'ober', false), { package_price: 0, certified_price: 0 });
+  assert.deepEqual(packageAmounts('plus', null, false), { package_price: 0, certified_price: 0 });
+  assert.equal(certifiedPrice('mittel'), 550);
+});
+
+test('Stufen: unter 20 nichts, 20 bis 29 5 %, ab 30 10 %', () => {
+  const tiers = [{ min_vehicles: 30, pct: 10 }, { min_vehicles: 20, pct: 5 }];
+  assert.equal(tierPct(19, tiers), 0);
+  assert.equal(tierPct(20, tiers), 5);
+  assert.equal(tierPct(29, tiers), 5);
+  assert.equal(tierPct(31, tiers), 10);
+  assert.deepEqual(nextTier(12, tiers), { min_vehicles: 20, pct: 5 });
+  assert.equal(nextTier(30, tiers), null);
 });
 
 const row = (id: string, vehicles: number, rank: number): BoardRow => ({
