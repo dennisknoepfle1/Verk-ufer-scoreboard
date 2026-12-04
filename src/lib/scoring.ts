@@ -19,12 +19,46 @@ export type SaleInput = {
 
 export type CertifiedClass = 'klein' | 'mittel' | 'ober';
 
-/** Zertifizierter Gebrauchtwagen: Verkaufspreis je Fahrzeugklasse (Dennis, 27.11.2026). */
+/** GW-Zertifikat einzeln (nur zum Basis-Paket): Verkaufspreis je Wagenklasse laut Paket-PDF (seit Dezember 2026). */
 export const CERTIFIED: { key: CertifiedClass; label: string; price: number }[] = [
-  { key: 'klein', label: 'Kleinwagen', price: 399 },
-  { key: 'mittel', label: 'Mittelklasse', price: 549 },
-  { key: 'ober', label: 'Oberklasse', price: 799 },
+  { key: 'klein', label: 'Kleinwagen', price: 400 },
+  { key: 'mittel', label: 'Mittelklasse', price: 550 },
+  { key: 'ober', label: 'Oberklasse', price: 800 },
 ];
+
+export type PackageKey = 'basis' | 'plus' | 'premium';
+
+/**
+ * Pakete laut PDF „Pakete Basis, Plus und Premium“ (Stand November 2026). Gleiche Preise rechnet die Datenbank
+ * (package_list_price); sie ist verbindlich. In Plus und Premium ist das GW-Zertifikat enthalten.
+ */
+export const PACKAGES: { key: PackageKey; label: string; note: string; prices: Record<CertifiedClass, number> }[] = [
+  { key: 'basis', label: 'Basis', note: 'Fahrzeug wie es ist, GW-Zertifikat einzeln dazu', prices: { klein: 0, mittel: 0, ober: 0 } },
+  { key: 'plus', label: 'Plus', note: 'Zertifiziert, Historie, Zulassung, Aufbereitung', prices: { klein: 899, mittel: 999, ober: 1249 } },
+  { key: 'premium', label: 'Premium', note: 'Alles aus Plus + Winterräder und Räderwechsel', prices: { klein: 1199, mittel: 1499, ober: 1899 } },
+];
+
+export const packageLabel = (p: string | null | undefined) => PACKAGES.find((x) => x.key === p)?.label ?? null;
+
+/** Paketpreis + (nur bei Basis) Preis des einzeln dazugekauften GW-Zertifikats. */
+export function packageAmounts(pkg: PackageKey | null, cls: CertifiedClass | null, withCertificate: boolean) {
+  if (!pkg || !cls) return { package_price: 0, certified_price: 0 };
+  const package_price = PACKAGES.find((p) => p.key === pkg)?.prices[cls] ?? 0;
+  const certified_price = pkg === 'basis' && withCertificate ? certifiedPrice(cls) : 0;
+  return { package_price, certified_price };
+}
+
+export type Tier = { min_vehicles: number; pct: number };
+
+/** Satz der erreichten Stufe für Pakete und Zertifikate (unter der ersten Stufe 0 %). */
+export function tierPct(vehicles: number, tiers: Tier[]): number {
+  return [...tiers].sort((a, b) => b.min_vehicles - a.min_vehicles).find((t) => vehicles >= t.min_vehicles)?.pct ?? 0;
+}
+
+/** Nächste noch nicht erreichte Stufe, oder null. */
+export function nextTier(vehicles: number, tiers: Tier[]): Tier | null {
+  return [...tiers].sort((a, b) => a.min_vehicles - b.min_vehicles).find((t) => t.min_vehicles > vehicles) ?? null;
+}
 
 export const certifiedPrice = (c: CertifiedClass | null | undefined) => CERTIFIED.find((x) => x.key === c)?.price ?? 0;
 export const certifiedLabel = (c: string | null | undefined) => CERTIFIED.find((x) => x.key === c)?.label ?? null;

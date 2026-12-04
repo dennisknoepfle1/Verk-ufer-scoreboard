@@ -8,6 +8,7 @@ export type StatSale = {
   winter_wheels_price: number;
   registration_price: number;
   certified_price?: number; // Zertifizierter Gebrauchtwagen (seit November 2026), 0 = nicht verkauft
+  package_price?: number; // Paketpreis Plus/Premium (seit Dezember 2026), 0 = Basis oder ohne Angabe
   commission: number;
   customer_rating?: number | null;
 };
@@ -25,6 +26,7 @@ export type Summary = {
   certifiedRate: number | null; // Anteil der Verkäufe mit zertifiziertem Gebrauchtwagen, 0..1
   certifiedCount: number;
   certifiedRevenue: number; // Summe Verkaufspreise Zertifikate
+  packageRevenue: number; // Ertrag aus Paketen und Zertifikaten zusammen (Paketpreise + einzelne Zertifikate)
   commission: number;
   avgRating: number | null; // Ø Kundenbewertung (1–5) der bewerteten Verkäufe
   ratingCount: number;
@@ -68,6 +70,7 @@ export function summarize(sales: StatSale[]): Summary {
     certifiedRate: share((s) => (s.certified_price ?? 0) > 0),
     certifiedCount: sales.filter((s) => (s.certified_price ?? 0) > 0).length,
     certifiedRevenue: sales.reduce((a, s) => a + (s.certified_price ?? 0), 0),
+    packageRevenue: sales.reduce((a, s) => a + (s.package_price ?? 0) + (s.certified_price ?? 0), 0),
     commission: sales.reduce((a, s) => a + s.commission, 0),
     avgRating: rated.length ? rated.reduce((a, s) => a + (s.customer_rating ?? 0), 0) / rated.length : null,
     ratingCount: rated.length,

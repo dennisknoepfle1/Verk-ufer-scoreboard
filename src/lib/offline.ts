@@ -10,6 +10,8 @@ export type PendingSale = {
   registration_price: number;
   certified_class?: 'klein' | 'mittel' | 'ober' | null; // zertifizierter Gebrauchtwagen (seit November 2026)
   certified_price?: number;
+  package?: 'basis' | 'plus' | 'premium' | null; // Paket (seit Dezember 2026); Preise rechnet die Datenbank
+  vehicle_class?: 'klein' | 'mittel' | 'ober' | null;
   sold_on: string; // Tag der Eingabe, nicht der Übertragung
   queued_at: string;
   error?: string; // vom Server abgelehnt (nicht Netzwerk): bleibt stehen, bis es klappt oder gelöscht wird
