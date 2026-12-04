@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, canCreateKinds, canEdit, emptyDraft, groupByDay, needsOutcome, needsPrequal, parseAmount, parseStockNo,
+  addDays, canCreateKinds, canEdit, canManage, canSeeAll, emptyDraft, groupByDay, needsOutcome, needsPrequal, parseAmount, parseStockNo,
   reminderPresets, stockNoOfTitle, validateDraft, validateOutcome, weekStart,
 } from '../src/lib/calendar.ts';
 
@@ -153,4 +153,19 @@ test('Vorbereitung offen', () => {
   const now = new Date('2026-12-05T09:00:00Z');
   assert.equal(needsPrep(mk({ starts_at: '2026-12-05T10:00:00Z' }), now), true);
   assert.equal(needsPrep(mk({ starts_at: '2026-12-05T10:00:00Z', prepared_at: 'x' }), now), false);
+});
+
+test('Delegieren und Weitergeben: eigener Verkäufer, Admin, Dispo bei Auslieferungen', () => {
+  const sale = { kind: 'verkauf' as const, seller_id: 'jonas' };
+  const delivery = { kind: 'auslieferung' as const, seller_id: 'jonas' };
+  assert.equal(canManage('seller', 'jonas', sale), true);
+  assert.equal(canManage('seller', 'jonas', delivery), true);
+  assert.equal(canManage('seller', 'laura', sale), false);
+  assert.equal(canManage('admin', 'dennis', sale), true);
+  assert.equal(canManage('dispo', 'k', delivery), true);
+  assert.equal(canManage('dispo', 'k', sale), false);
+  assert.equal(canManage('reception', 'e', sale), false);
+  assert.equal(canManage('prep', 'max', sale), false);
+  assert.deepEqual(canCreateKinds('prep'), []);
+  assert.equal(canSeeAll('prep'), false);
 });

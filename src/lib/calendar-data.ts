@@ -175,3 +175,61 @@ export function vehicleShort(title: string): string {
   const first = title.split('/')[0].replace(/#\s*\d+/, '').replace(/\b(FIN|VIN):?\s*\w+/i, '').trim();
   return first.slice(0, 80) || title.slice(0, 80);
 }
+
+// ---------- Bereitstellen delegieren (Rolle Bereitstellung, z. B. Azubi) ----------
+
+/** Bereitstellen an die Bereitstellung geben; null nimmt es zurück. */
+export async function delegatePrep(id: number, helper: string | null) {
+  const { error } = await supabase.rpc('delegate_prep', { p_id: id, p_helper: helper });
+  return error;
+}
+
+export type PrepTask = {
+  id: number;
+  kind: Appointment['kind'];
+  starts_at: string;
+  stock_no: string;
+  vehicle_label: string | null;
+  seller_name: string | null;
+  helper_id: string;
+  helper_name: string | null;
+  prep_brakes: boolean;
+  prep_washed: boolean;
+  prepared_at: string | null;
+  arrived_at: string | null;
+};
+
+/** Aufträge der Bereitstellung (ohne Kundendaten). Azubi: eigene, Admin/Dispo: alle delegierten. */
+export async function fetchPrepTasks(): Promise<PrepTask[]> {
+  const { data, error } = await supabase.rpc('prep_tasks');
+  if (error) throw error;
+  return (data ?? []) as PrepTask[];
+}
+
+// ---------- Termin weitergeben ----------
+
+export type Candidate = { id: string; full_name: string; busy: boolean; day_count: number };
+
+/** Kollegen für die Übergabe, freie zuerst, dann wer an dem Tag am wenigsten Termine hat. */
+export async function fetchHandoverCandidates(id: number): Promise<Candidate[]> {
+  const { data, error } = await supabase.rpc('handover_candidates', { p_id: id });
+  if (error) throw error;
+  return (data ?? []) as Candidate[];
+}
+
+export async function handOver(id: number, to: string, note: string) {
+  const { error } = await supabase.rpc('hand_over', { p_id: id, p_to: to, p_note: note.trim() });
+  return error;
+}
+
+export type Handover = { id: number; from_seller: string | null; to_seller: string | null; note: string; created_at: string };
+
+export async function fetchHandovers(id: number): Promise<Handover[]> {
+  const { data, error } = await supabase
+    .from('appointment_handovers')
+    .select('id, from_seller, to_seller, note, created_at')
+    .eq('appointment_id', id)
+    .order('id');
+  if (error) return [];
+  return (data ?? []) as Handover[];
+}

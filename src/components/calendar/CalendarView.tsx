@@ -30,7 +30,7 @@ function untilLabel(ms: number) {
 /** Wochenansicht des Kalenders. Verkäufer sehen nur eigene Termine, Admin / Dispo / Empfang alle. */
 export function CalendarView() {
   const { profile } = useAuth();
-  const { offen } = useLocalSearchParams<{ offen?: string }>();
+  const { offen, uebergeben } = useLocalSearchParams<{ offen?: string; uebergeben?: string }>();
   const role = (profile?.role ?? 'seller') as Role;
   const all = canSeeAll(role);
   const today = isoDate(new Date());
@@ -113,11 +113,13 @@ export function CalendarView() {
         </View>
       </View>
 
+      {uebergeben ? <Notice tone="good">🔁 Termin an {String(uebergeben)} übergeben. Alles Besprochene ist mitgegangen.</Notice> : null}
       {role === 'seller' && <PushCard />}
 
       <View style={styles.quick}>
         {all && <QuickLink icon="🛎️" label="Empfang heute" onPress={() => router.push('/empfang')} />}
         <QuickLink icon="🚗" label="Fahrzeuge bereitstellen" onPress={() => router.push('/kalender/fahrzeuge')} />
+        {(role === 'admin' || role === 'dispo') && <QuickLink icon="🧑‍🔧" label="Bereitstellung" onPress={() => router.push('/bereitstellen')} />}
         {role === 'admin' && <QuickLink icon="📊" label="Termin-Quote" onPress={() => router.push('/admin/termine')} />}
       </View>
 
