@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { usePendingSales } from '@/lib/pending';
 import { KudosFeed } from '@/components/KudosFeed';
 import { PushCard } from '@/components/PushCard';
+import { CalendarTeaser } from '@/components/calendar/CalendarTeaser';
 import { BADGES, badgeIcons, type BadgeKey } from '@/lib/badges';
 import { fetchBadges, fetchCurrentRates, fetchFeed, fetchLeaderboard, fetchPackageBonus, fetchRatings, fetchSales, fetchTeamProgress, useLive } from '@/lib/data';
 import { dateLabel, eur, eurCents, firstName, monthLabel, monthStart, shiftMonth } from '@/lib/format';
@@ -35,6 +36,8 @@ export default function Scoreboard() {
   const { pending, flush, discard } = usePendingSales(profile?.id, reload);
 
   if (profile?.role === 'admin') return <Redirect href="/admin" />;
+  // Dispo und Empfang arbeiten nur mit dem Kalender.
+  if (profile?.role === 'dispo' || profile?.role === 'reception') return <Redirect href="/kalender" />;
   const pendingBox = pending.length > 0 && (
     <View style={styles.pending} {...ui('card')}>
           <Text style={styles.pendingTitle}>
@@ -92,7 +95,8 @@ export default function Scoreboard() {
     <Screen>
       <BrandBar
         right={
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 1 }}>
+            <Link href="/kalender" style={styles.link}>Kalender</Link>
             <Link href="/anweisungen" style={styles.link}>Anweisungen</Link>
             <ThemeToggle />
             <Text onPress={signOut} style={styles.link} accessibilityRole="button">Abmelden</Text>
@@ -161,6 +165,8 @@ export default function Scoreboard() {
 
       {saved && pending.length === 0 ? <Notice tone="good">Gespeichert{Number(saved) ? `: +${eur(Number(saved))} Provision` : ''}.</Notice> : null}
       {pendingBox}
+
+      {profile && <CalendarTeaser userId={profile.id} />}
 
       <View style={styles.gap} {...ui('panel-dark')}>
         <Text style={styles.gapText}>

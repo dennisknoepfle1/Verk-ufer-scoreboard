@@ -111,11 +111,11 @@ export function Button({
   );
 }
 
-export function Field({ label, hint, ...props }: TextInputProps & { label: string; hint?: string }) {
+export function Field({ label, hint, style, ...props }: TextInputProps & { label: string; hint?: string }) {
   return (
     <View style={{ gap: 4 }}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput placeholderTextColor={colors.muted} style={styles.input} {...ui('input')} {...props} />
+      <TextInput placeholderTextColor={colors.muted} style={[styles.input, style]} {...ui('input')} {...props} />
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );

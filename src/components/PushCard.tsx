@@ -9,7 +9,10 @@ export function PushCard() {
   const { profile } = useAuth();
   const { state, busy, error, toggle } = usePush(profile?.id);
   if (!state || state === 'unsupported') return null;
-  const what = profile?.role === 'seller' ? 'ein Kollege einen Verkauf einträgt oder es eine neue Arbeitsanweisung gibt' : 'ein Kollege einen Verkauf einträgt';
+  const what =
+    profile?.role === 'seller'
+      ? 'ein Kollege einen Verkauf einträgt, es eine neue Arbeitsanweisung gibt oder ein Termin ansteht'
+      : 'ein Kollege einen Verkauf einträgt';
 
   const text = {
     on: `Ein: Du bekommst eine Nachricht, sobald ${what}.`,

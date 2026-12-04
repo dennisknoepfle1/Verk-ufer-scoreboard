@@ -1,0 +1,117 @@
+// Datenzugriff für den gemeinsamen Kalender. Wer was sieht, regelt die Datenbank (siehe Migration calendar).
+import type { Appointment, Outcome, Reminder, Role } from './calendar';
+import { stockNoOfTitle } from './calendar';
+import { supabase } from './supabase';
+
+export type Person = { id: string; full_name: string; role: Role };
+
+const num = (v: unknown) => (v == null ? null : Number(v));
+const fix = (a: any): Appointment => ({ ...a, trade_in_price: num(a.trade_in_price), monthly_rate: num(a.monthly_rate) });
+
+/** Alle freigegebenen Nutzer mit Namen und Rolle (für Verkäufer-Auswahl und „eingetragen von“). */
+export async function fetchPeople(): Promise<Person[]> {
+  const { data, error } = await supabase.rpc('calendar_people');
+  if (error) throw error;
+  return (data ?? []) as Person[];
+}
+
+/** Termine im Zeitraum [from, to). Verkäufer bekommen nur ihre eigenen. */
+export async function fetchAppointments(from: string, to: string): Promise<Appointment[]> {
+  const { data, error } = await supabase
+    .from('appointments')
+    .select('*')
+    .gte('starts_at', from)
+    .lt('starts_at', to)
+    .order('starts_at');
+  if (error) throw error;
+  return (data ?? []).map(fix);
+}
+
+/** Verkaufstermine, die schon begonnen haben und noch kein Ergebnis haben. */
+export async function fetchMissingOutcomes(sellerId?: string): Promise<Appointment[]> {
+  let q = supabase
+    .from('appointments')
+    .select('*')
+    .eq('kind', 'verkauf')
+    .is('outcome', null)
+    .lte('starts_at', new Date().toISOString())
+    .order('starts_at');
+  if (sellerId) q = q.eq('seller_id', sellerId);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []).map(fix);
+}
+
+/** Kommende Termine (ab jetzt), z. B. für die Startseite. */
+export async function fetchUpcoming(sellerId: string, limit = 5): Promise<Appointment[]> {
+  const { data, error } = await supabase
+    .from('appointments')
+    .select('*')
+    .eq('seller_id', sellerId)
+    .gte('starts_at', new Date().toISOString())
+    .order('starts_at')
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []).map(fix);
+}
+
+export async function fetchAppointment(id: number): Promise<{ appointment: Appointment | null; reminders: Reminder[] }> {
+  const [{ data, error }, { data: rem, error: e2 }] = await Promise.all([
+    supabase.from('appointments').select('*').eq('id', id).maybeSingle(),
+    supabase.from('appointment_reminders').select('id, appointment_id, remind_at, note, sent_at').eq('appointment_id', id).order('remind_at'),
+  ]);
+  if (error) throw error;
+  if (e2) throw e2;
+  return { appointment: data ? fix(data) : null, reminders: (rem ?? []) as Reminder[] };
+}
+
+type DbError = { code?: string; message: string } | null;
+
+export async function saveAppointment(row: Record<string, unknown>, id?: number): Promise<{ id: number | null; error: DbError }> {
+  const q = id ? supabase.from('appointments').update(row).eq('id', id) : supabase.from('appointments').insert(row);
+  const { data, error } = await q.select('id').maybeSingle();
+  return { id: (data as { id: number } | null)?.id ?? null, error };
+}
+
+export async function deleteAppointment(id: number) {
+  const { error } = await supabase.from('appointments').delete().eq('id', id);
+  return error;
+}
+
+export async function saveOutcome(id: number, outcome: Outcome, reason: string) {
+  const { error } = await supabase
+    .from('appointments')
+    .update({ outcome, outcome_reason: outcome === 'nicht_abgeschlossen' ? reason.trim() : null })
+    .eq('id', id);
+  return error;
+}
+
+export async function addReminder(appointmentId: number, at: Date, note: string) {
+  const { error } = await supabase.from('appointment_reminders').insert({ appointment_id: appointmentId, remind_at: at.toISOString(), note: note.trim() });
+  return error;
+}
+
+export async function deleteReminder(id: number) {
+  const { error } = await supabase.from('appointment_reminders').delete().eq('id', id);
+  return error;
+}
+
+export type StockMatch = { name: string; section: string };
+
+/** Fahrzeug zur Bestandsnummer aus Asana (offene Aufgaben, Titel enthält „#164“). */
+export async function lookupStock(no: string): Promise<StockMatch[]> {
+  const { data, error } = await supabase
+    .from('asana_deliveries')
+    .select('name, section')
+    .ilike('name', `%#${no}%`)
+    .eq('completed', false)
+    .limit(20);
+  if (error) return [];
+  return (data ?? []).filter((r) => stockNoOfTitle(r.name) === no) as StockMatch[];
+}
+
+/** Kurzname aus dem Asana-Titel („BMW X3 / Auto1 / 052178 / #60“ → „BMW X3“). */
+export function vehicleShort(title: string): string {
+  const first = title.split('/')[0].replace(/#\s*\d+/, '').replace(/\b(FIN|VIN):?\s*\w+/i, '').trim();
+  return first.slice(0, 80) || title.slice(0, 80);
+}
