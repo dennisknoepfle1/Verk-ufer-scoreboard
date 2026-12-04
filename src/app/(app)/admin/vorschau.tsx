@@ -43,6 +43,11 @@ export default function Vorschau() {
         <Button small title="Ansehen" onPress={() => start({ role: 'dispo' }, '/kalender')} />
       </Card>
       <Card>
+        <H2>🧑‍🔧 Als Bereitstellung (Azubi)</H2>
+        <Muted>Nur die Fahrzeuge, die zum Bereitstellen delegiert wurden: Zeit, Bestandsnummer, Fahrzeug, Verkäufer. In der Vorschau siehst du alle delegierten Aufträge.</Muted>
+        <Button small title="Ansehen" onPress={() => start({ role: 'prep' }, '/bereitstellen')} />
+      </Card>
+      <Card>
         <H2>🛎️ Als Empfang</H2>
         <Muted>Empfangs-Bildschirm „Heute“ mit „Kunde ist da“ und Wartezeit-Uhr.</Muted>
         <Button small title="Ansehen" onPress={() => start({ role: 'reception' }, '/empfang')} />

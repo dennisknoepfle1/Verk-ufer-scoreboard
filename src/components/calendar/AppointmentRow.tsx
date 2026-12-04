@@ -77,6 +77,8 @@ export function AppointmentRow({ a, sellerName, showDate }: { a: Appointment; se
           {a.taken_at && !a.outcome && <Chip text="✓ Kunde übernommen" tone="good" />}
           {needsPrep(a) && new Date(a.starts_at).getTime() - Date.now() < 24 * 3600 * 1000 && <Chip text="🧽 Nicht vorbereitet" tone="danger" />}
           {a.prepared_at && !a.outcome && <Chip text="🧽 Vorbereitet" tone="good" />}
+          {a.prep_by && !a.prepared_at && !a.outcome && <Chip text="🧑‍🔧 Bereitstellung delegiert" />}
+          {a.handed_from && !a.outcome && <Chip text="🔁 Übernommen" />}
           {prequal && <Chip text="⚠️ Nicht vorqualifiziert" tone="danger" />}
           {missing && <Chip text="📝 Ergebnis fehlt" tone="danger" />}
           {outcome && <Chip text={a.outcome === 'abgeschlossen' ? '🏆 Abgeschlossen' : outcome.label} tone={a.outcome === 'abgeschlossen' ? 'good' : 'muted'} />}

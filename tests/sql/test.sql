@@ -741,4 +741,82 @@ do $$ begin
     assert false, 'Kein Ergebnis bei Auslieferungen';
   exception when check_violation then null; end;
 end $$;
+-- ---------- Bereitstellen delegieren (Azubi) und Termin weitergeben ----------
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-000000000006', 'f@x', '{"full_name":"Azubi Max"}');
+select set_config('request.jwt.claim.sub', '', false) is not null as login \gset
+update profiles set status = 'active', role = 'prep' where full_name = 'Azubi Max';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false) is not null as login \gset
+insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, vehicle_label, prequalified, partner_joins, trade_in, wanted_financing, monthly_rate, notes)
+values ('verkauf', '00000000-0000-0000-0000-000000000001', now() + interval '3 hours', 'Weber', '77', 'BMW X3', true, false, false, true, 450, 'Will Probefahrt, Rate max 450');
+select delegate_prep(id, '00000000-0000-0000-0000-000000000006') from appointments where customer_name = 'Weber';
+do $$ begin
+  begin
+    perform delegate_prep((select id from appointments where customer_name = 'Weber'), '00000000-0000-0000-0000-000000000002');
+    assert false, 'Nur an die Bereitstellung delegieren';
+  exception when invalid_parameter_value then null; end;
+  update appointments set prep_by = null where customer_name = 'Weber';
+  assert (select prep_by from appointments where customer_name = 'Weber') = '00000000-0000-0000-0000-000000000006', 'Delegation nur per RPC';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from calendar_claim_pushes(now()) where title like '🧽 Neuer Auftrag%' and user_id = '00000000-0000-0000-0000-000000000006' and body not like '%Weber%') = 1, 'Push an Azubi ohne Kundennamen';
+  assert (select count(*) from calendar_claim_pushes(now()) where title like '🧽 Neuer Auftrag%') = 0, 'Auftrag nur einmal';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000006', false) is not null as login \gset
+do $$ begin
+  assert (select count(*) from appointments) = 0, 'Azubi sieht keine Termine';
+  assert (select count(*) from appointment_reminders) = 0, 'Azubi sieht keine Erinnerungen';
+  assert (select count(*) from prep_tasks()) = 1, 'Azubi sieht seinen Auftrag';
+  assert (select stock_no || seller_name from prep_tasks()) = '77Jonas', 'Fahrzeug und Verkäufer';
+  begin
+    insert into sales (vehicle) values ('Azubi-Auto');
+    assert false, 'Azubi trägt keine Verkäufe ein';
+  exception when insufficient_privilege then null; end;
+end $$;
+select set_prep((select id from prep_tasks()), true, true);
+do $$ begin
+  assert (select prepared_at from prep_tasks()) is not null, 'Azubi hakt ab';
+end $$;
+reset role;
+do $$ begin
+  assert (select prepared_by from appointments where customer_name = 'Weber') = '00000000-0000-0000-0000-000000000006', 'vom Azubi';
+  assert (select count(*) from calendar_claim_pushes(now()) where title like '✅%' and user_id = '00000000-0000-0000-0000-000000000001') = 1, 'Fahrzeug ist bereit an Jonas';
+  assert (select count(*) from calendar_claim_pushes(now()) where title like '✅%') = 0, 'nur einmal';
+end $$;
+-- Weitergeben: Jonas hat keine Zeit, Laura übernimmt
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false) is not null as login \gset
+do $$
+declare w bigint := (select id from appointments where customer_name = 'Weber');
+begin
+  assert exists (select 1 from handover_candidates(w) where id = '00000000-0000-0000-0000-000000000002'), 'Laura als Kandidatin';
+  assert not exists (select 1 from handover_candidates(w) where id = auth.uid()), 'nicht an sich selbst';
+  begin
+    perform hand_over(w, '00000000-0000-0000-0000-000000000004', '');
+    assert false, 'nicht an die Dispo';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform hand_over((select id from appointments where customer_name = 'Müller'), '00000000-0000-0000-0000-000000000002', '');
+    assert false, 'nicht nach Ergebnis';
+  exception when invalid_parameter_value then null; end;
+end $$;
+select hand_over(id, '00000000-0000-0000-0000-000000000002', 'Kunde kommt mit Frau, Probefahrt X3') from appointments where customer_name = 'Weber';
+do $$ begin
+  assert (select count(*) from appointments where customer_name = 'Weber') = 0, 'Jonas gibt ab';
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+do $$ begin
+  assert (select notes from appointments where customer_name = 'Weber') = 'Will Probefahrt, Rate max 450', 'Laura sieht das Besprochene';
+  assert (select monthly_rate from appointments where customer_name = 'Weber') = 450, 'Felder gehen mit';
+  assert (select handed_from from appointments where customer_name = 'Weber') = '00000000-0000-0000-0000-000000000001', 'von Jonas';
+  assert (select note from appointment_handovers) = 'Kunde kommt mit Frau, Probefahrt X3', 'Übergabe-Notiz';
+  assert (select prepared_at from appointments where customer_name = 'Weber') is not null, 'Vorbereitung bleibt';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from calendar_claim_pushes(now()) where title = '📲 Termin übernommen von Jonas' and user_id = '00000000-0000-0000-0000-000000000002' and body like '%Probefahrt X3%') = 1, 'Übergabe-Push an Laura';
+  assert (select count(*) from calendar_claim_pushes(now()) where title like '📲%' or title like 'Neuer Termin%') = 0, 'nichts doppelt';
+end $$;
 select 'ALLE SQL-TESTS OK' as result;

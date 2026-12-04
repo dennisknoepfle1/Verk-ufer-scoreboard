@@ -1,10 +1,10 @@
 /** Gemeinsamer Kalender: reine Regeln ohne App-Abhängigkeiten (testbar). */
 
-export type Role = 'seller' | 'admin' | 'dispo' | 'reception';
+export type Role = 'seller' | 'admin' | 'dispo' | 'reception' | 'prep';
 export type Kind = 'verkauf' | 'auslieferung';
 export type Outcome = 'abgeschlossen' | 'nicht_abgeschlossen' | 'nicht_erschienen';
 
-export const ROLE_LABEL: Record<Role, string> = { seller: 'Verkäufer', admin: 'Admin', dispo: 'Dispo', reception: 'Empfang' };
+export const ROLE_LABEL: Record<Role, string> = { seller: 'Verkäufer', admin: 'Admin', dispo: 'Dispo', reception: 'Empfang', prep: 'Bereitstellung' };
 export const KIND_LABEL: Record<Kind, string> = { verkauf: 'Verkaufstermin', auslieferung: 'Auslieferung' };
 export const OUTCOMES: { key: Outcome; label: string }[] = [
   { key: 'abgeschlossen', label: 'Abgeschlossen' },
@@ -52,6 +52,13 @@ export type Appointment = {
   prep_brakes: boolean;
   prep_washed: boolean;
   prepared_at: string | null;
+  prepared_by?: string | null;
+  /** Bereitstellen delegiert an (Rolle Bereitstellung, z. B. Azubi) */
+  prep_by?: string | null;
+  prep_assigned_at?: string | null;
+  /** Weitergegeben von (letzte Übergabe) */
+  handed_from?: string | null;
+  handed_at?: string | null;
   created_by: string | null;
   created_at: string;
 };
@@ -66,6 +73,10 @@ export function canCreateKinds(role: Role): Kind[] {
   if (role === 'seller') return ['verkauf'];
   if (role === 'dispo') return ['auslieferung'];
   return [];
+}
+/** Vorbereiten delegieren und Termin weitergeben: eigener Verkäufer (auch Auslieferungen) oder wer ihn ändern darf. */
+export function canManage(role: Role, userId: string, a: Pick<Appointment, 'kind' | 'seller_id'>) {
+  return ((role === 'seller' || role === 'admin') && a.seller_id === userId) || canEdit(role, userId, a);
 }
 export function canEdit(role: Role, userId: string, a: Pick<Appointment, 'kind' | 'seller_id'>) {
   if (role === 'admin') return true;

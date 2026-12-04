@@ -51,8 +51,10 @@ Deno.serve(async (req) => {
 
   const { data: subs } = await db
     .from('push_subscriptions')
-    .select('endpoint, p256dh, auth, user_id, profiles!inner(status)')
+    .select('endpoint, p256dh, auth, user_id, profiles!inner(status, role)')
     .eq('profiles.status', 'active')
+    // Die Bereitstellung (z. B. Azubi) bekommt nur ihre eigenen Aufträge, keine Verkaufs-Nachrichten.
+    .neq('profiles.role', 'prep')
     .neq('user_id', sale.seller_id);
 
   const name = (sale.profiles as { full_name?: string } | null)?.full_name?.trim() || 'Jemand';

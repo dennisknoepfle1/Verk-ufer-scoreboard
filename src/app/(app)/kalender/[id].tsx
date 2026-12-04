@@ -4,16 +4,17 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppointmentForm } from '@/components/calendar/AppointmentForm';
 import { Avatar } from '@/components/calendar/AppointmentRow';
+import { HandoverCard, HandoverHistory } from '@/components/calendar/Handover';
 import { Choice, DateTimeField } from '@/components/calendar/Inputs';
 import { CalendarTopBar } from '@/components/calendar/TopBar';
 import { Button, Card, colors, Field, H2, Loading, Muted, Notice, Screen, ui } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
-  canCreateKinds, canEdit, canSeeAll, draftOf, isoDate, KIND_LABEL, LOSS_REASONS, needsOutcome, needsPrep, OUTCOMES, reminderPresets,
+  canCreateKinds, canEdit, canManage, canSeeAll, draftOf, isoDate, KIND_LABEL, LOSS_REASONS, needsOutcome, needsPrep, OUTCOMES, reminderPresets,
   timeLabel, validateOutcome, whenLabel, type LossCategory, type Outcome, type Role,
 } from '@/lib/calendar';
 import {
-  addReminder, deleteAppointment, deleteReminder, fetchAppointment, fetchPeople, markArrived, markTaken, saveAppointment, saveOutcome, savePrep,
+  addReminder, delegatePrep, deleteAppointment, deleteReminder, fetchAppointment, fetchHandovers, fetchPeople, markArrived, markTaken, saveAppointment, saveOutcome, savePrep,
 } from '@/lib/calendar-data';
 import { useLive } from '@/lib/data';
 import { eurCents } from '@/lib/format';
@@ -27,8 +28,8 @@ export default function Termin() {
   const { profile } = useAuth();
   const role = (profile?.role ?? 'seller') as Role;
   const { data, error, reload } = useLive(async () => {
-    const [t, people] = await Promise.all([fetchAppointment(id), fetchPeople().catch(() => [])]);
-    return { ...t, people };
+    const [t, people, handovers] = await Promise.all([fetchAppointment(id), fetchPeople().catch(() => []), fetchHandovers(id)]);
+    return { ...t, people, handovers };
   }, [id]);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -71,6 +72,9 @@ export default function Termin() {
   const own = a.seller_id === profile.id;
   // Vorbereiten: der eigene Verkäufer (auch bei Auslieferungen) und wer den Termin ändern darf
   const canPrep = own || editable;
+  // Delegieren und Weitergeben: eigener Verkäufer, Admin, Dispo bei Auslieferungen
+  const manage = canManage(role, profile.id, a);
+  const helpers = data.people.filter((p) => p.role === 'prep');
   // „Kunde ist da“: Empfang, Dispo, Admin und der eigene Verkäufer
   const canArrive = own || canSeeAll(role);
   const sale = a.kind === 'verkauf';
@@ -199,7 +203,34 @@ export default function Termin() {
             <>
               <Check label="Bremsen freigebremst" on={a.prep_brakes} onPress={() => run(() => savePrep(a.id, !a.prep_brakes, a.prep_washed), 'Gespeichert.')} />
               <Check label="Fahrzeug gewaschen" on={a.prep_washed} onPress={() => run(() => savePrep(a.id, a.prep_brakes, !a.prep_washed), 'Gespeichert.')} />
-              <Muted>{a.prepared_at ? `Fertig vorbereitet um ${timeLabel(a.prepared_at)} Uhr.` : 'Pflicht vor jedem Termin. 2 Stunden vorher kommt eine Erinnerung, wenn es nicht abgehakt ist.'}</Muted>
+              <Muted>
+                {a.prepared_at
+                  ? `Fertig vorbereitet um ${timeLabel(a.prepared_at)} Uhr${a.prepared_by && a.prepared_by !== a.seller_id && names[a.prepared_by] ? ` von ${names[a.prepared_by]}` : ''}.`
+                  : 'Pflicht vor jedem Termin. 2 Stunden vorher kommt eine Erinnerung, wenn es nicht abgehakt ist.'}
+              </Muted>
+              {manage && !a.prepared_at && (helpers.length > 0 || a.prep_by) && (
+                <View style={styles.delegate} {...ui('card')}>
+                  <Text style={styles.delegateTitle}>
+                    {a.prep_by ? `🧑‍🔧 Delegiert an ${names[a.prep_by] ?? 'Bereitstellung'}` : '🧑‍🔧 Keine Zeit? An die Bereitstellung geben:'}
+                  </Text>
+                  {a.prep_by && <Muted>Sie/er hat eine Nachricht bekommen und hakt in der App ab. Du bekommst Bescheid, sobald das Fahrzeug bereit ist.</Muted>}
+                  <View style={styles.buttons}>
+                    {helpers
+                      .filter((h) => h.id !== a.prep_by)
+                      .map((h) => (
+                        <Button
+                          key={h.id}
+                          small
+                          variant={a.prep_by ? 'ghost' : undefined}
+                          title={`${a.prep_by ? 'Stattdessen ' : ''}${h.full_name}`}
+                          busy={busy}
+                          onPress={() => run(() => delegatePrep(a.id, h.id), `An ${h.full_name} gegeben. Push ist raus.`)}
+                        />
+                      ))}
+                    {a.prep_by && <Button small variant="ghost" title="Mache ich selbst" onPress={() => run(() => delegatePrep(a.id, null), 'Delegation zurückgenommen.')} />}
+                  </View>
+                </View>
+              )}
             </>
           ) : (
             <Text style={[styles.value, { textAlign: 'left', color: a.prepared_at ? colors.good : colors.danger }]}>
@@ -207,6 +238,18 @@ export default function Termin() {
             </Text>
           )}
         </Card>
+      )}
+
+      {/* Weitergeben an einen Kollegen */}
+      {manage && !a.outcome && (
+        <HandoverCard
+          id={a.id}
+          onDone={(name) => {
+            setMsg({ tone: 'good', text: `Termin an ${name} übergeben. ${name.split(' ')[0]} hat eine Nachricht bekommen.` });
+            if (role === 'seller') router.replace({ pathname: '/kalender', params: { uebergeben: name } });
+            else reload();
+          }}
+        />
       )}
 
       {/* Ergebnis */}
@@ -268,6 +311,7 @@ export default function Termin() {
             <Text style={[styles.value, { textAlign: 'left' }]}>{a.notes}</Text>
           </View>
         ) : null}
+        <HandoverHistory items={data.handovers} names={names} />
         <Muted>
           Eingetragen von {a.created_by ? names[a.created_by] ?? 'unbekannt' : 'unbekannt'} am {whenLabel(a.created_at)}
         </Muted>
@@ -381,6 +425,8 @@ const styles = StyleSheet.create({
   key: { color: colors.muted, fontWeight: '600', flexShrink: 1 },
   value: { color: colors.fg, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  delegate: { gap: 8, padding: 12, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderStyle: 'dashed' },
+  delegateTitle: { fontWeight: '800', color: colors.fg },
   reminder: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
   remove: { color: colors.danger, fontWeight: '600' },
 });
