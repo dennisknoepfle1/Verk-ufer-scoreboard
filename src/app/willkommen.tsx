@@ -9,11 +9,21 @@ import { fetchWelcome, greeting, type Welcome, type WelcomeItem } from '@/lib/we
 const logo = require('../../assets/brand/logo.png');
 const KEY = 'welcome-token';
 const RED = '#e30614';
-const GOLD = '#f5b301';
+const GOLD = '#e9b949';
 
 const DAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const two = (n: number) => String(n).padStart(2, '0');
+const hhmm = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+const web = (name: string): object => (Platform.OS === 'web' ? { dataSet: { ui: name } } : {});
+
+const TICKER = [
+  'Herzlich willkommen in der Autowelt Prusseit',
+  'Nehmen Sie gerne Platz – Kaffee und Wasser stehen für Sie bereit',
+  'Ihr Ansprechpartner ist gleich für Sie da',
+  'Fragen Sie nach unseren Finanzierungs- und Leasingangeboten',
+  'Wir nehmen Ihr Fahrzeug gerne in Zahlung',
+];
 
 /** Den Link-Schlüssel merken, damit der Bildschirm auch nach einem Neustart ohne ?k= weiterläuft. */
 function useToken(): string | null {
@@ -32,7 +42,8 @@ function useToken(): string | null {
 
 /**
  * Willkommensbildschirm für das Terminal in der Empfangshalle (Android, Hochformat).
- * Nur Anzeige (Dennis 05.12.): die Termine des heutigen Tages. „Kunde ist da“ meldet weiter der Empfang.
+ * Nur Anzeige (Dennis 05.12.): Begrüßung, „Als Nächstes“, Fahrzeugübergaben und Termine des Tages, Laufband.
+ * „Kunde ist da“ meldet weiter der Empfang. Effekte (Licht, Glas, Bewegung) kommen aus design.css (data-ui="wl-…").
  */
 export default function Willkommen() {
   const token = useToken();
@@ -43,19 +54,6 @@ export default function Willkommen() {
   const [data, setData] = useState<Welcome | null>(null);
   const [failed, setFailed] = useState<'link' | 'netz' | null>(null);
   useAutoUpdate();
-  // Nicht interaktiv: Passt die Liste nicht auf den Bildschirm, rollt sie langsam nach unten und wieder nach oben.
-  const scroller = useRef<ScrollView>(null);
-  const [box, setBox] = useState({ view: 0, content: 0 });
-  useEffect(() => {
-    const overflow = box.content - box.view;
-    if (overflow < 20) return;
-    let down = false;
-    const t = setInterval(() => {
-      down = !down;
-      scroller.current?.scrollTo({ y: down ? overflow : 0, animated: true });
-    }, 15_000);
-    return () => clearInterval(t);
-  }, [box]);
 
   const load = useCallback(async () => {
     if (!token) return setFailed('link');
@@ -70,186 +68,320 @@ export default function Willkommen() {
   useEffect(() => {
     load();
     const a = setInterval(load, 30_000);
-    const b = setInterval(() => setNow(new Date()), 10_000);
+    const b = setInterval(() => setNow(new Date()), 5_000);
     return () => {
       clearInterval(a);
       clearInterval(b);
     };
   }, [load]);
 
+  // Nicht interaktiv: Passt die Liste nicht auf den Bildschirm, rollt sie langsam nach unten und wieder nach oben.
+  const scroller = useRef<ScrollView>(null);
+  const [box, setBox] = useState({ view: 0, content: 0 });
+  useEffect(() => {
+    const overflow = box.content - box.view;
+    if (overflow < 20) return;
+    let down = false;
+    const t = setInterval(() => {
+      down = !down;
+      scroller.current?.scrollTo({ y: down ? overflow : 0, animated: true });
+    }, 15_000);
+    return () => clearInterval(t);
+  }, [box]);
+
   const items = data?.items ?? [];
-  const sales = items.filter((i) => i.kind === 'verkauf');
-  // Viele Termine: Liste kompakter, damit möglichst alles ohne Rollen sichtbar ist.
-  const rs = s * (items.length > 6 ? 0.78 : items.length > 4 ? 0.88 : 1);
-  const deliveries = items.filter((i) => i.kind === 'auslieferung');
-  const dateText = `${DAYS[now.getDay()]}, ${now.getDate()}. ${MONTHS[now.getMonth()]}`;
+  // „Als Nächstes“: der nächste Gast, der noch nicht im Haus ist (bis 15 Minuten nach Terminbeginn).
+  const next = items.find((i) => !i.arrived && new Date(i.starts_at).getTime() > now.getTime() - 15 * 60_000);
+  const rest = items.filter((i) => i !== next);
+  const deliveries = rest.filter((i) => i.kind === 'auslieferung');
+  const sales = rest.filter((i) => i.kind === 'verkauf');
+  const rs = s * (rest.length > 6 ? 0.8 : rest.length > 4 ? 0.9 : 1);
+  const dateText = `${DAYS[now.getDay()]}, ${now.getDate()}. ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
+  const g = greeting(now);
+  const [hello1, hello2] = g === 'Herzlich willkommen' ? ['Herzlich', 'willkommen'] : g.split(' ');
 
   return (
-    <View style={styles.root} {...web('welcome')}>
-      <View style={[styles.orb, { width: 520 * s, height: 520 * s, borderRadius: 260 * s, top: -180 * s, right: -160 * s }]} {...web('welcome-orb')} />
-      <View style={[styles.orb2, { width: 420 * s, height: 420 * s, borderRadius: 210 * s, bottom: -160 * s, left: -140 * s }]} />
+    <View style={styles.root} {...web('wl-root')}>
+      {/* Lichtstimmung im Hintergrund */}
+      <View style={[styles.glow, styles.glowRed, { width: 700 * s, height: 700 * s, borderRadius: 350 * s, top: -260 * s, right: -300 * s }]} {...web('wl-glow-a')} />
+      <View style={[styles.glow, styles.glowWine, { width: 640 * s, height: 640 * s, borderRadius: 320 * s, top: 520 * s, left: -340 * s }]} {...web('wl-glow-b')} />
+      <View style={[styles.glow, styles.glowSteel, { width: 560 * s, height: 560 * s, borderRadius: 280 * s, bottom: -220 * s, right: -200 * s }]} {...web('wl-glow-c')} />
+      <View style={StyleSheet.absoluteFill} {...web('wl-lines')} />
+      <View style={StyleSheet.absoluteFill} {...web('wl-grain')} />
+
       <ScrollView
         ref={scroller}
         onLayout={(e) => setBox((b) => ({ ...b, view: e.nativeEvent.layout.height }))}
         onContentSizeChange={(_, h) => setBox((b) => ({ ...b, content: h }))}
-        contentContainerStyle={[styles.page, { padding: 28 * s, gap: 22 * s }]}>
-        {/* Kopf: Logo, Uhr, Datum */}
+        contentContainerStyle={[styles.page, { paddingHorizontal: 34 * s, paddingTop: 30 * s, paddingBottom: 100 * s, gap: 22 * s }]}
+      >
+        {/* Kopf */}
         <View style={styles.head}>
-          <View style={[styles.plate, { borderRadius: 10 * s, padding: 8 * s }]}>
-            <Image source={logo} accessibilityLabel="Autowelt Prusseit" style={{ height: 46 * s, width: (46 * s * 280) / 80 }} resizeMode="contain" />
+          <View style={[styles.plate, { borderRadius: 14 * s, paddingVertical: 10 * s, paddingHorizontal: 14 * s }]} {...web('wl-plate')}>
+            <Image source={logo} accessibilityLabel="Autowelt Prusseit" style={{ height: 40 * s, width: (40 * s * 280) / 80 }} resizeMode="contain" />
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={[styles.clock, { fontSize: 46 * s }]}>{hhmm(now)}</Text>
-            <Text style={[styles.date, { fontSize: 15 * s }]}>{dateText}</Text>
+            <Text style={[styles.clock, { fontSize: 64 * s, lineHeight: 68 * s }]}>
+              {two(now.getHours())}
+              <Text style={styles.colon} {...web('wl-colon')}>
+                :
+              </Text>
+              {two(now.getMinutes())}
+            </Text>
+            <Text style={[styles.date, { fontSize: 13 * s, letterSpacing: 1.6 * s }]}>{dateText.toUpperCase()}</Text>
           </View>
         </View>
 
         {/* Begrüßung */}
-        <View style={{ gap: 6 * s, marginTop: 18 * s }}>
-          <Text style={[styles.kicker, { fontSize: 15 * s, letterSpacing: 3 * s }]}>AUTOWELT PRUSSEIT</Text>
-          <Text style={[styles.hello, { fontSize: 58 * s, lineHeight: 64 * s }]} {...web('welcome-hello')}>
-            {greeting(now)}!
+        <View style={{ marginTop: 10 * s }} {...web('wl-in')}>
+          <View style={[styles.kickerRow, { gap: 12 * s, marginBottom: 10 * s }]}>
+            <View style={[styles.kickerLine, { width: 44 * s, height: 3 * s }]} {...web('wl-kicker-line')} />
+            <Text style={[styles.kicker, { fontSize: 13 * s, letterSpacing: 4 * s }]}>AUTOWELT PRUSSEIT</Text>
+          </View>
+          <Text style={[styles.helloThin, { fontSize: 60 * s, lineHeight: 64 * s }]}>{hello1}</Text>
+          <Text style={[styles.helloBold, { fontSize: 60 * s, lineHeight: 68 * s }]} {...web('wl-hello')}>
+            {hello2}
+            <Text style={{ color: RED }}>.</Text>
           </Text>
-          <Text style={[styles.sub, { fontSize: 19 * s, lineHeight: 27 * s }]}>Schön, dass Sie da sind. Ihr Ansprechpartner ist gleich für Sie da.</Text>
+          <Text style={[styles.sub, { fontSize: 17 * s, lineHeight: 25 * s, marginTop: 8 * s }]}>Schön, dass Sie da sind. Ihr persönlicher Ansprechpartner ist gleich für Sie da.</Text>
         </View>
 
         {failed === 'link' && (
-          <Box s={s}>
-            <Text style={[styles.boxTitle, { fontSize: 22 * s }]}>Bildschirm nicht freigeschaltet</Text>
-            <Text style={[styles.boxText, { fontSize: 16 * s }]}>Bitte den Link aus dem Admin-Bereich (Willkommensbildschirm) öffnen.</Text>
-          </Box>
+          <Glass s={s}>
+            <Text style={[styles.cardTitle, { fontSize: 22 * s }]}>Bildschirm nicht freigeschaltet</Text>
+            <Text style={[styles.sub, { fontSize: 16 * s }]}>Bitte den Link aus dem Admin-Bereich (Willkommensbildschirm) öffnen.</Text>
+          </Glass>
         )}
 
-        {/* Fahrzeugübergaben */}
+        {/* Als Nächstes */}
+        {next && <Featured i={next} s={s} now={now} />}
+
         {deliveries.length > 0 && (
-          <View style={{ gap: 12 * s }}>
-            <Section s={s} icon="🎉" title="Heute ist Übergabe" />
-            {deliveries.map((i) => (
-              <Row key={i.id} i={i} s={rs} now={now} delivery />
+          <View style={{ gap: 12 * rs }}>
+            <Section s={s} title="Heute ist Übergabe" gold />
+            {deliveries.map((i, n) => (
+              <Row key={i.id} i={i} s={rs} now={now} n={n} />
             ))}
           </View>
         )}
 
-        {/* Termine */}
-        <View style={{ gap: 12 * s }}>
-          <Section s={s} icon="🤝" title={sales.length ? 'Ihre Termine heute' : 'Termine heute'} />
-          {sales.map((i) => (
-            <Row key={i.id} i={i} s={rs} now={now} />
-          ))}
-          {data && items.length === 0 && (
-            <Box s={s}>
-              <Text style={[styles.boxTitle, { fontSize: 22 * s }]}>Herzlich willkommen!</Text>
-              <Text style={[styles.boxText, { fontSize: 16 * s }]}>Für die nächsten Stunden sind keine Termine eingetragen. Unser Team ist gleich für Sie da.</Text>
-            </Box>
-          )}
-          {!data && !failed && <Text style={[styles.sub, { fontSize: 16 * s }]}>Termine werden geladen …</Text>}
-        </View>
+        {sales.length > 0 && (
+          <View style={{ gap: 12 * rs }}>
+            <Section s={s} title={next ? 'Weitere Termine heute' : 'Termine heute'} />
+            {sales.map((i, n) => (
+              <Row key={i.id} i={i} s={rs} now={now} n={n + deliveries.length} />
+            ))}
+          </View>
+        )}
 
-        {/* Fuß */}
-        <View style={[styles.foot, { borderRadius: 18 * s, padding: 18 * s, gap: 6 * s, marginTop: 6 * s }]}>
-          <Text style={[styles.footTitle, { fontSize: 18 * s }]}>☕ Nehmen Sie gerne Platz</Text>
-          <Text style={[styles.footText, { fontSize: 15 * s, lineHeight: 21 * s }]}>Kaffee und Wasser stehen für Sie bereit. Ihr Termin ist nicht dabei? Sprechen Sie uns einfach an.</Text>
-        </View>
+        {data && items.length === 0 && (
+          <Glass s={s}>
+            <Text style={[styles.cardKicker, { fontSize: 12 * s, letterSpacing: 3 * s }]}>SCHÖN, DASS SIE DA SIND</Text>
+            <Text style={[styles.cardTitle, { fontSize: 28 * s, lineHeight: 34 * s }]}>Unser Team ist gleich für Sie da.</Text>
+            <Text style={[styles.sub, { fontSize: 16 * s, lineHeight: 23 * s }]}>Nehmen Sie gerne Platz, Kaffee und Wasser stehen bereit.</Text>
+          </Glass>
+        )}
+        {!data && !failed && <Text style={[styles.sub, { fontSize: 16 * s }]}>Einen Moment …</Text>}
         {failed === 'netz' && <Text style={[styles.offline, { fontSize: 12 * s }]}>Verbindung wird wiederhergestellt …</Text>}
       </ScrollView>
 
+      {/* Laufband */}
+      <View style={[styles.ticker, { height: 64 * s }]} {...web('wl-ticker')}>
+        <View style={[styles.tickerBadge, { paddingHorizontal: 20 * s }]}>
+          <Text style={[styles.tickerBadgeText, { fontSize: 13 * s, letterSpacing: 1.5 * s }]}>☕ WILLKOMMEN</Text>
+        </View>
+        <View style={styles.tickerTrack}>
+          <View style={styles.tickerMove} {...web('wl-marquee')}>
+            {[0, 1].map((k) => (
+              <Text key={k} style={[styles.tickerText, { fontSize: 17 * s, paddingRight: 40 * s }]} numberOfLines={1}>
+                {TICKER.map((t) => `${t}     ◆     `).join('')}
+              </Text>
+            ))}
+          </View>
+        </View>
+      </View>
     </View>
   );
 }
 
-function Row({ i, s, now, delivery }: { i: WelcomeItem; s: number; now: Date; delivery?: boolean }) {
+function untilLabel(mins: number): string | null {
+  if (mins > 90) return null;
+  if (mins > 1) return `in ${mins} Min.`;
+  if (mins >= -15) return 'jetzt';
+  return null;
+}
+
+/** Großer „Als Nächstes“-Block mit leuchtendem Rand. */
+function Featured({ i, s, now }: { i: WelcomeItem; s: number; now: Date }) {
   const t = new Date(i.starts_at);
-  const mins = Math.round((t.getTime() - now.getTime()) / 60000);
+  const delivery = i.kind === 'auslieferung';
+  const until = untilLabel(Math.round((t.getTime() - now.getTime()) / 60000));
+  return (
+    <View style={[styles.featWrap, delivery && { backgroundColor: 'rgba(233,185,73,0.6)' }, { borderRadius: 30 * s, padding: 2 * s }]} {...web(delivery ? 'wl-feat-gold' : 'wl-feat')}>
+      <View style={[styles.feat, { borderRadius: 28 * s, padding: 22 * s, gap: 12 * s }]} {...web('wl-glass-strong')}>
+        <View style={styles.featTop}>
+          <Text style={[styles.cardKicker, { fontSize: 12 * s, letterSpacing: 3 * s, color: delivery ? GOLD : '#ff6b74' }]}>
+            {delivery ? '🔑 ÜBERGABE · ALS NÄCHSTES' : 'ALS NÄCHSTES'}
+          </Text>
+          {until && (
+            <View style={[styles.pill, delivery && { backgroundColor: GOLD }, { borderRadius: 99, paddingVertical: 6 * s, paddingHorizontal: 14 * s }]} {...web('wl-pulse')}>
+              <Text style={[styles.pillText, delivery && { color: '#1a1406' }, { fontSize: 14 * s }]}>{until}</Text>
+            </View>
+          )}
+        </View>
+        <View style={[styles.featMain, { gap: 22 * s }]}>
+          <View>
+            <Text style={[styles.featTime, delivery && { color: GOLD }, { fontSize: 52 * s, lineHeight: 56 * s }]}>{hhmm(t)}</Text>
+            <Text style={[styles.featUhr, { fontSize: 12 * s, letterSpacing: 4 * s }]}>UHR</Text>
+          </View>
+          <View style={{ flex: 1, gap: 6 * s }}>
+            {i.guest ? (
+              <Text style={[styles.featGuest, { fontSize: 28 * s, lineHeight: 33 * s }]} numberOfLines={2}>
+                {i.guest}
+              </Text>
+            ) : null}
+            {delivery && i.vehicle ? (
+              <Text style={[styles.vehicle, { fontSize: 16 * s }]} numberOfLines={1}>
+                Ihr neuer {i.vehicle}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        <View style={[styles.divider, { marginVertical: 2 * s }]} />
+        <View style={[styles.sellerRow, { gap: 12 * s }]}>
+          <View style={[styles.avatarRing, delivery && { backgroundColor: GOLD }, { borderRadius: 40 * s, padding: 2 * s }]}>
+            <Avatar id={i.seller_id} name={i.seller_name ?? '?'} size={42 * s} />
+          </View>
+          <View>
+            <Text style={[styles.sellerKicker, { fontSize: 11 * s, letterSpacing: 2 * s }]}>IHR ANSPRECHPARTNER</Text>
+            <Text style={[styles.sellerName, { fontSize: 19 * s }]}>{i.seller_name ?? 'Unser Team'}</Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function Row({ i, s, now, n }: { i: WelcomeItem; s: number; now: Date; n: number }) {
+  const t = new Date(i.starts_at);
+  const delivery = i.kind === 'auslieferung';
+  const until = untilLabel(Math.round((t.getTime() - now.getTime()) / 60000));
   return (
     <View
       accessibilityLabel={`${hhmm(t)} Uhr ${i.guest ?? ''} bei ${i.seller_name ?? ''}`}
-      style={[styles.row, delivery && styles.rowGold, { borderRadius: 22 * s, padding: 16 * s, gap: 16 * s }]}
-      {...web(delivery ? 'welcome-row-gold' : 'welcome-row')}
+      style={[styles.row, delivery && styles.rowGold, { borderRadius: 22 * s, paddingVertical: 16 * s, paddingHorizontal: 20 * s, gap: 18 * s }]}
+      {...web(`${delivery ? 'wl-row-gold' : 'wl-row'} wl-d${Math.min(n, 9)}`)}
     >
-      <View style={[styles.time, delivery && { backgroundColor: 'rgba(245,179,1,0.16)' }, { borderRadius: 16 * s, paddingVertical: 12 * s, minWidth: 96 * s }]}>
-        <Text style={[styles.timeText, delivery && { color: GOLD }, { fontSize: 28 * s }]}>{hhmm(t)}</Text>
-        <Text style={[styles.timeSub, { fontSize: 11 * s }]}>UHR</Text>
+      <View style={[styles.rowTimeBox, { minWidth: 92 * s }]}>
+        <Text style={[styles.rowTime, delivery && { color: GOLD }, { fontSize: 34 * s, lineHeight: 38 * s }]}>{hhmm(t)}</Text>
+        <Text style={[styles.featUhr, { fontSize: 10 * s, letterSpacing: 3 * s }]}>UHR</Text>
       </View>
-      <View style={{ flex: 1, gap: 4 * s }}>
+      <View style={[styles.rowLine, delivery && { backgroundColor: 'rgba(233,185,73,0.45)' }, { height: 52 * s }]} />
+      <View style={{ flex: 1, gap: 5 * s }}>
         {i.guest ? (
-          <Text style={[styles.guest, { fontSize: 24 * s }]} numberOfLines={1}>
+          <Text style={[styles.rowGuest, { fontSize: 22 * s }]} numberOfLines={1}>
             {i.guest}
           </Text>
         ) : null}
         {delivery && i.vehicle ? (
-          <Text style={[styles.vehicle, { fontSize: 15 * s }]} numberOfLines={1}>
-            🚗 Ihr neuer {i.vehicle}
+          <Text style={[styles.vehicle, { fontSize: 14 * s }]} numberOfLines={1}>
+            🔑 Ihr neuer {i.vehicle}
           </Text>
         ) : null}
-        <View style={[styles.seller, { gap: 8 * s }]}>
-          <Avatar id={i.seller_id} name={i.seller_name ?? '?'} size={26 * s} />
-          <Text style={[styles.sellerText, { fontSize: 15 * s }]} numberOfLines={1}>
+        <View style={[styles.sellerRow, { gap: 8 * s }]}>
+          <Avatar id={i.seller_id} name={i.seller_name ?? '?'} size={24 * s} />
+          <Text style={[styles.rowSeller, { fontSize: 15 * s }]} numberOfLines={1}>
             {i.seller_name ?? 'Unser Team'}
           </Text>
         </View>
       </View>
       {i.arrived ? (
-        <View style={[styles.badgeDone, { borderRadius: 99, paddingVertical: 10 * s, paddingHorizontal: 14 * s }]}>
-          <Text style={[styles.badgeDoneText, { fontSize: 15 * s }]}>✓ Im Haus</Text>
+        <View style={[styles.here, { borderRadius: 99, paddingVertical: 8 * s, paddingHorizontal: 14 * s }]}>
+          <Text style={[styles.hereText, { fontSize: 14 * s }]}>✓ Im Haus</Text>
         </View>
-      ) : mins > 0 && mins <= 60 ? (
-        <View style={[styles.badge, delivery && { backgroundColor: GOLD }, { borderRadius: 99, paddingVertical: 10 * s, paddingHorizontal: 14 * s }]}>
-          <Text style={[styles.badgeText, delivery && { color: '#1b1d21' }, { fontSize: 15 * s }]}>in {mins} Min.</Text>
+      ) : until ? (
+        <View style={[styles.soon, delivery && { borderColor: GOLD }, { borderRadius: 99, paddingVertical: 8 * s, paddingHorizontal: 14 * s }]}>
+          <Text style={[styles.soonText, delivery && { color: GOLD }, { fontSize: 14 * s }]}>{until}</Text>
         </View>
       ) : null}
     </View>
   );
 }
 
-function Section({ s, icon, title }: { s: number; icon: string; title: string }) {
+function Section({ s, title, gold }: { s: number; title: string; gold?: boolean }) {
   return (
-    <View style={[styles.section, { gap: 10 * s, marginTop: 8 * s }]}>
-      <Text style={{ fontSize: 20 * s }}>{icon}</Text>
-      <Text style={[styles.sectionText, { fontSize: 15 * s, letterSpacing: 2 * s }]}>{title.toUpperCase()}</Text>
-      <View style={styles.sectionLine} />
+    <View style={[styles.section, { gap: 14 * s, marginTop: 6 * s }]}>
+      <View style={[styles.sectionDot, gold && { backgroundColor: GOLD }, { width: 8 * s, height: 8 * s, borderRadius: 4 * s }]} />
+      <Text style={[styles.sectionText, gold && { color: GOLD }, { fontSize: 13 * s, letterSpacing: 4 * s }]}>{title.toUpperCase()}</Text>
+      <View style={styles.sectionLine} {...web(gold ? 'wl-line-gold' : 'wl-line')} />
     </View>
   );
 }
 
-function Box({ s, children }: { s: number; children: React.ReactNode }) {
-  return <View style={[styles.box, { borderRadius: 22 * s, padding: 22 * s, gap: 6 * s }]}>{children}</View>;
+function Glass({ s, children }: { s: number; children: React.ReactNode }) {
+  return (
+    <View style={[styles.glass, { borderRadius: 26 * s, padding: 26 * s, gap: 8 * s }]} {...web('wl-glass')}>
+      {children}
+    </View>
+  );
 }
 
-const web = (name: string): object => (Platform.OS === 'web' ? { dataSet: { ui: name } } : {});
-
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#15171b', overflow: 'hidden' },
-  orb: { position: 'absolute', backgroundColor: RED, opacity: 0.35 },
-  orb2: { position: 'absolute', backgroundColor: '#54595f', opacity: 0.35 },
+  root: { flex: 1, backgroundColor: '#0b0c0f', overflow: 'hidden' },
+  glow: { position: 'absolute' },
+  glowRed: { backgroundColor: 'rgba(227,6,20,0.32)' },
+  glowWine: { backgroundColor: 'rgba(120,12,30,0.45)' },
+  glowSteel: { backgroundColor: 'rgba(84,89,95,0.45)' },
   page: { flexGrow: 1, maxWidth: 1100, width: '100%', alignSelf: 'center' },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   plate: { backgroundColor: '#fff' },
-  clock: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: -1 },
-  date: { color: 'rgba(255,255,255,0.7)', fontWeight: '700' },
-  kicker: { color: RED, fontWeight: '900' },
-  hello: { color: '#fff', fontWeight: '900', letterSpacing: -1.5 },
-  sub: { color: 'rgba(255,255,255,0.75)', fontWeight: '600' },
+  clock: { color: '#fff', fontWeight: '200', fontVariant: ['tabular-nums'], letterSpacing: -2 },
+  colon: { color: RED, fontWeight: '300' },
+  date: { color: 'rgba(255,255,255,0.6)', fontWeight: '700' },
+  kickerRow: { flexDirection: 'row', alignItems: 'center' },
+  kickerLine: { backgroundColor: RED, borderRadius: 2 },
+  kicker: { color: 'rgba(255,255,255,0.75)', fontWeight: '800' },
+  helloThin: { color: 'rgba(255,255,255,0.92)', fontWeight: '200', letterSpacing: -2 },
+  helloBold: { color: '#fff', fontWeight: '900', letterSpacing: -3 },
+  sub: { color: 'rgba(255,255,255,0.68)', fontWeight: '500' },
+  featWrap: { backgroundColor: 'rgba(227,6,20,0.6)' },
+  feat: { backgroundColor: '#15161b' },
+  featTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  featMain: { flexDirection: 'row', alignItems: 'center' },
+  featTime: { color: '#fff', fontWeight: '200', fontVariant: ['tabular-nums'], letterSpacing: -2 },
+  featUhr: { color: 'rgba(255,255,255,0.45)', fontWeight: '800' },
+  featGuest: { color: '#fff', fontWeight: '900', letterSpacing: -0.8 },
+  cardKicker: { fontWeight: '900', color: '#ff6b74' },
+  cardTitle: { color: '#fff', fontWeight: '900' },
+  pill: { backgroundColor: RED },
+  pillText: { color: '#fff', fontWeight: '900' },
+  divider: { height: 1, backgroundColor: 'rgba(255,255,255,0.1)' },
+  sellerRow: { flexDirection: 'row', alignItems: 'center' },
+  avatarRing: { backgroundColor: RED },
+  sellerKicker: { color: 'rgba(255,255,255,0.45)', fontWeight: '800' },
+  sellerName: { color: '#fff', fontWeight: '800' },
+  vehicle: { color: GOLD, fontWeight: '700' },
   section: { flexDirection: 'row', alignItems: 'center' },
-  sectionText: { color: 'rgba(255,255,255,0.85)', fontWeight: '900' },
-  sectionLine: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.15)' },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
-  rowGold: { borderColor: 'rgba(245,179,1,0.55)', backgroundColor: 'rgba(245,179,1,0.08)' },
-  time: { alignItems: 'center', backgroundColor: 'rgba(227,6,20,0.16)' },
-  timeText: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'] },
-  timeSub: { color: 'rgba(255,255,255,0.6)', fontWeight: '800', letterSpacing: 2 },
-  guest: { color: '#fff', fontWeight: '900' },
-  vehicle: { color: GOLD, fontWeight: '800' },
-  seller: { flexDirection: 'row', alignItems: 'center' },
-  sellerText: { color: 'rgba(255,255,255,0.8)', fontWeight: '700', flexShrink: 1 },
-  badge: { backgroundColor: RED },
-  badgeText: { color: '#fff', fontWeight: '900' },
-  badgeDone: { backgroundColor: 'rgba(46,160,67,0.2)' },
-  badgeDoneText: { color: '#5fd17a', fontWeight: '900' },
-  box: { backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
-  boxTitle: { color: '#fff', fontWeight: '900' },
-  boxText: { color: 'rgba(255,255,255,0.75)', fontWeight: '600' },
-  foot: { backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  footTitle: { color: '#fff', fontWeight: '900' },
-  footText: { color: 'rgba(255,255,255,0.7)', fontWeight: '600' },
-  offline: { color: 'rgba(255,255,255,0.45)', textAlign: 'center' },
+  sectionDot: { backgroundColor: RED },
+  sectionText: { color: 'rgba(255,255,255,0.8)', fontWeight: '800' },
+  sectionLine: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.14)' },
+  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  rowGold: { borderColor: 'rgba(233,185,73,0.4)', backgroundColor: 'rgba(233,185,73,0.06)' },
+  rowTimeBox: { alignItems: 'center' },
+  rowTime: { color: '#fff', fontWeight: '300', fontVariant: ['tabular-nums'], letterSpacing: -1 },
+  rowLine: { width: 1, backgroundColor: 'rgba(255,255,255,0.15)' },
+  rowGuest: { color: '#fff', fontWeight: '800' },
+  rowSeller: { color: 'rgba(255,255,255,0.7)', fontWeight: '600', flexShrink: 1 },
+  here: { backgroundColor: 'rgba(46,160,67,0.18)', borderWidth: 1, borderColor: 'rgba(95,209,122,0.5)' },
+  hereText: { color: '#6fe08a', fontWeight: '800' },
+  soon: { borderWidth: 1, borderColor: 'rgba(255,107,116,0.7)' },
+  soonText: { color: '#ff8a91', fontWeight: '800' },
+  glass: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  offline: { color: 'rgba(255,255,255,0.4)', textAlign: 'center' },
+  ticker: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', backgroundColor: '#0b0c0f', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
+  tickerBadge: { height: '100%', justifyContent: 'center', backgroundColor: RED, zIndex: 2 },
+  tickerBadgeText: { color: '#fff', fontWeight: '900' },
+  tickerTrack: { flex: 1, overflow: 'hidden', height: '100%', justifyContent: 'center' },
+  tickerMove: { flexDirection: 'row' },
+  tickerText: { color: 'rgba(255,255,255,0.85)', fontWeight: '600' },
 });
