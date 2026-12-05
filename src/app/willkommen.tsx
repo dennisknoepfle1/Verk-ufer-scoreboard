@@ -4,7 +4,7 @@ import { Image, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, Vie
 
 import { Avatar } from '@/components/calendar/AppointmentRow';
 import { useAutoUpdate } from '@/lib/auto-update';
-import { berlin, fetchWelcome, greeting, type Welcome, type WelcomeItem } from '@/lib/welcome';
+import { berlin, fetchWelcome, type Welcome, type WelcomeItem } from '@/lib/welcome';
 
 const logo = require('../../assets/brand/logo.png');
 const KEY = 'welcome-token';
@@ -138,8 +138,8 @@ export default function Willkommen() {
   const rs = s * (rest.length > 6 ? 0.8 : rest.length > 4 ? 0.9 : 1);
   const bn = berlin(now);
   const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;
-  const g = greeting(now);
-  const [hello1, hello2] = g === 'Herzlich willkommen' ? ['Herzlich', 'willkommen'] : g.split(' ');
+  // Immer „Herzlich willkommen.“ (Dennis 05.12.: schöner als Guten Morgen/Abend).
+  const [hello1, hello2] = ['Herzlich', 'willkommen'];
 
   return (
     <View style={styles.root} {...web('wl-root')}>
