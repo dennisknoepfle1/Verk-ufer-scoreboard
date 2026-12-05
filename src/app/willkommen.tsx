@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Avatar } from '@/components/calendar/AppointmentRow';
 import { useAutoUpdate } from '@/lib/auto-update';
@@ -115,21 +115,15 @@ export default function Willkommen() {
     };
   }, [load]);
 
-  // Nicht interaktiv: Passt die Liste nicht auf den Bildschirm, rollt sie langsam nach unten und wieder nach oben.
-  const scroller = useRef<ScrollView>(null);
-  const [box, setBox] = useState({ view: 0, content: 0 });
-  useEffect(() => {
-    const overflow = box.content - box.view;
-    if (overflow < 20) return;
-    let down = false;
-    const t = setInterval(() => {
-      down = !down;
-      scroller.current?.scrollTo({ y: down ? overflow : 0, animated: true });
-    }, 15_000);
-    return () => clearInterval(t);
-  }, [box]);
+  // Nicht interaktiv und ohne Scrollen (Dennis 05.12.: oben abgeschnitten): Passt der Inhalt nicht auf den
+  // Bildschirm, wird er als Ganzes verkleinert, Kopf mit Logo und Uhr bleibt immer oben sichtbar.
+  // Die Layout-Höhe ändert sich durch transform nicht, daher keine Mess-Schleife.
+  const [avail, setAvail] = useState(0);
+  const [natural, setNatural] = useState(0);
+  const fit = avail > 0 && natural > avail ? avail / natural : 1;
 
-  const items = data?.items ?? [];
+  // Vergangene Termine verschwinden 15 Minuten nach Beginn (Dennis 05.12.).
+  const items = (data?.items ?? []).filter((i) => new Date(i.starts_at).getTime() > now.getTime() - 15 * 60_000);
   // „Als Nächstes“: der nächste Gast, der noch nicht im Haus ist (bis 15 Minuten nach Terminbeginn).
   const next = items.find((i) => !i.arrived && new Date(i.starts_at).getTime() > now.getTime() - 15 * 60_000);
   const rest = items.filter((i) => i !== next);
@@ -150,11 +144,14 @@ export default function Willkommen() {
       <View style={StyleSheet.absoluteFill} {...web('wl-lines')} />
       <View style={StyleSheet.absoluteFill} {...web('wl-grain')} />
 
-      <ScrollView
-        ref={scroller}
-        onLayout={(e) => setBox((b) => ({ ...b, view: e.nativeEvent.layout.height }))}
-        onContentSizeChange={(_, h) => setBox((b) => ({ ...b, content: h }))}
-        contentContainerStyle={[styles.page, { paddingHorizontal: 34 * s, paddingTop: 30 * s, paddingBottom: 100 * s, gap: 22 * s }]}
+      <View style={[styles.stage, { marginBottom: 64 * s }]} onLayout={(e) => setAvail(Math.round(e.nativeEvent.layout.height))}>
+      <View
+        onLayout={(e) => setNatural(Math.round(e.nativeEvent.layout.height))}
+        style={[
+          styles.page,
+          { paddingHorizontal: 34 * s, paddingTop: 30 * s, paddingBottom: 24 * s, gap: 22 * s },
+          fit < 1 && { transform: [{ translateY: (-natural * (1 - fit)) / 2 }, { scale: fit }] },
+        ]}
       >
         {/* Kopf */}
         <View style={styles.head}>
@@ -224,7 +221,8 @@ export default function Willkommen() {
         )}
         {!data && !failed && <Text style={[styles.sub, { fontSize: 16 * s }]}>Einen Moment …</Text>}
         {failed === 'netz' && <Text style={[styles.offline, { fontSize: 12 * s }]}>Verbindung wird wiederhergestellt …</Text>}
-      </ScrollView>
+      </View>
+      </View>
 
       {/* Laufband */}
       <View style={[styles.ticker, { height: 64 * s }]} {...web('wl-ticker')}>
@@ -373,7 +371,8 @@ const styles = StyleSheet.create({
   glowRed: { backgroundColor: 'rgba(227,6,20,0.32)' },
   glowWine: { backgroundColor: 'rgba(120,12,30,0.45)' },
   glowSteel: { backgroundColor: 'rgba(84,89,95,0.45)' },
-  page: { flexGrow: 1, maxWidth: 1100, width: '100%', alignSelf: 'center' },
+  stage: { flex: 1, overflow: 'hidden' },
+  page: { maxWidth: 1100, width: '100%', alignSelf: 'center' },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   plate: { backgroundColor: '#fff' },
   clock: { color: '#fff', fontWeight: '200', fontVariant: ['tabular-nums'], letterSpacing: -2 },
