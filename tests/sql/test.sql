@@ -729,7 +729,9 @@ do $$
 declare t timestamptz := date_trunc('day', now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin' + interval '10 hours 5 minutes';
 begin
   if extract(dow from t at time zone 'Europe/Berlin') <> 0 then
-    assert (select count(*) from calendar_claim_pushes(t) where title like '📅%' and user_id = '00000000-0000-0000-0000-000000000002') = 1, 'Leerer Kalender Laura';
+    -- (Läuft der Test selbst zwischen 10 und 11 Uhr, hat ein früherer Abruf die Nachricht schon geholt.)
+    perform calendar_claim_pushes(t);
+    assert exists (select 1 from calendar_daily_push where seller_id = '00000000-0000-0000-0000-000000000002' and kind = 'leer'), 'Leerer Kalender Laura';
   end if;
 end $$;
 set role authenticated;
@@ -818,5 +820,36 @@ reset role;
 do $$ begin
   assert (select count(*) from calendar_claim_pushes(now()) where title = '📲 Termin übernommen von Jonas' and user_id = '00000000-0000-0000-0000-000000000002' and body like '%Probefahrt X3%') = 1, 'Übergabe-Push an Laura';
   assert (select count(*) from calendar_claim_pushes(now()) where title like '📲%' or title like 'Neuer Termin%') = 0, 'nichts doppelt';
+end $$;
+-- ---------- Willkommensbildschirm ----------
+reset role;
+select set_config('request.jwt.claim.sub', '', false) is not null as login \gset
+select token as welcome_token from welcome_screens limit 1 \gset
+set role anon;
+do $$ begin
+  assert welcome_short_name('Familie Müller') = 'Familie M.', 'kurz Familie';
+  assert welcome_short_name(' Max  Mustermann ') = 'Max M.', 'kurz Vorname';
+  assert welcome_short_name('müller') = 'M.', 'kurz ein Wort';
+  begin
+    perform welcome_today('falsch');
+    assert false, 'Falscher Link';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform count(*) from appointments;
+    assert false, 'Bildschirm liest keine Termine direkt';
+  exception when insufficient_privilege then null; end;
+end $$;
+select welcome_today(:'welcome_token') as w \gset
+reset role;
+do $$
+declare w jsonb := welcome_today((select token from welcome_screens limit 1));
+begin
+  assert w->>'name_mode' = 'voll', 'Standard voll (Dennis)';
+  assert not (w::text like '%Will Probefahrt%') and not (w::text like '%monthly%'), 'keine Notizen/Finanzen';
+
+end $$;
+update welcome_screens set name_mode = 'kurz';
+do $$ begin
+  assert not (welcome_today((select token from welcome_screens limit 1))::text like '%Weber%'), 'kurz: kein voller Name';
 end $$;
 select 'ALLE SQL-TESTS OK' as result;
