@@ -37,10 +37,4 @@ export async function setWelcome(id: number, nameMode: Welcome['name_mode'] | nu
   return error;
 }
 
-/** Begrüßung je nach Tageszeit. */
-export function greeting(d: Date): string {
-  const h = d.getHours();
-  if (h < 11) return 'Guten Morgen';
-  if (h < 18) return 'Herzlich willkommen';
-  return 'Guten Abend';
-}
+export { berlin, greeting, type BerlinTime } from './welcome-time';

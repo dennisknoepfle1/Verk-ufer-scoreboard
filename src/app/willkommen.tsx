@@ -4,7 +4,7 @@ import { Image, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, Vie
 
 import { Avatar } from '@/components/calendar/AppointmentRow';
 import { useAutoUpdate } from '@/lib/auto-update';
-import { fetchWelcome, greeting, type Welcome, type WelcomeItem } from '@/lib/welcome';
+import { berlin, fetchWelcome, greeting, type Welcome, type WelcomeItem } from '@/lib/welcome';
 
 const logo = require('../../assets/brand/logo.png');
 const KEY = 'welcome-token';
@@ -14,7 +14,10 @@ const GOLD = '#e9b949';
 const DAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const two = (n: number) => String(n).padStart(2, '0');
-const hhmm = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+const hhmm = (d: Date) => {
+  const b = berlin(d);
+  return `${two(b.h)}:${two(b.m)}`;
+};
 const web = (name: string): object => (Platform.OS === 'web' ? { dataSet: { ui: name } } : {});
 
 const TICKER = [
@@ -133,7 +136,8 @@ export default function Willkommen() {
   const deliveries = rest.filter((i) => i.kind === 'auslieferung');
   const sales = rest.filter((i) => i.kind === 'verkauf');
   const rs = s * (rest.length > 6 ? 0.8 : rest.length > 4 ? 0.9 : 1);
-  const dateText = `${DAYS[now.getDay()]}, ${now.getDate()}. ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
+  const bn = berlin(now);
+  const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;
   const g = greeting(now);
   const [hello1, hello2] = g === 'Herzlich willkommen' ? ['Herzlich', 'willkommen'] : g.split(' ');
 
@@ -159,11 +163,11 @@ export default function Willkommen() {
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={[styles.clock, { fontSize: 64 * s, lineHeight: 68 * s }]}>
-              {two(now.getHours())}
+              {two(bn.h)}
               <Text style={styles.colon} {...web('wl-colon')}>
                 :
               </Text>
-              {two(now.getMinutes())}
+              {two(bn.m)}
             </Text>
             <Text style={[styles.date, { fontSize: 13 * s, letterSpacing: 1.6 * s }]}>{dateText.toUpperCase()}</Text>
           </View>
