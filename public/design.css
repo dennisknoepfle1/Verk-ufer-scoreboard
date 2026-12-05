@@ -419,13 +419,10 @@
   background: radial-gradient(120% 80% at 50% 0%, #1a1b21 0%, #0b0c0f 55%, #060608 100%) !important;
   user-select: none; cursor: none;
 }
-#root [data-ui~='wl-glow-a'], #root [data-ui~='wl-glow-b'], #root [data-ui~='wl-glow-c'] { filter: blur(90px); will-change: transform; }
-#root [data-ui~='wl-glow-a'] { animation: wl-drift-a 26s ease-in-out infinite alternate; }
-#root [data-ui~='wl-glow-b'] { animation: wl-drift-b 32s ease-in-out infinite alternate; }
-#root [data-ui~='wl-glow-c'] { animation: wl-drift-c 38s ease-in-out infinite alternate; }
-@keyframes wl-drift-a { from { transform: translate(0, 0) scale(1); } to { transform: translate(-90px, 120px) scale(1.15); } }
-@keyframes wl-drift-b { from { transform: translate(0, 0) scale(1); } to { transform: translate(120px, -80px) scale(1.2); } }
-@keyframes wl-drift-c { from { transform: translate(0, 0) scale(1.1); } to { transform: translate(-60px, -140px) scale(0.95); } }
+/* Lichtflecken als ruhende weiche Verläufe: kein blur-Filter, keine Bewegung (flackerte auf dem Android-Terminal). */
+#root [data-ui~='wl-glow-a'] { background: radial-gradient(closest-side, rgba(227,6,20,0.34), rgba(227,6,20,0.12) 55%, transparent) !important; }
+#root [data-ui~='wl-glow-b'] { background: radial-gradient(closest-side, rgba(120,12,30,0.5), rgba(120,12,30,0.16) 55%, transparent) !important; }
+#root [data-ui~='wl-glow-c'] { background: radial-gradient(closest-side, rgba(84,89,95,0.45), rgba(84,89,95,0.14) 55%, transparent) !important; }
 /* feine Geschwindigkeitslinien + Vignette */
 #root [data-ui~='wl-lines'] {
   pointer-events: none;
@@ -434,7 +431,7 @@
     radial-gradient(140% 100% at 50% 40%, transparent 55%, rgba(0,0,0,0.55) 100%);
 }
 #root [data-ui~='wl-grain'] {
-  pointer-events: none; opacity: 0.07; mix-blend-mode: overlay;
+  display: none; pointer-events: none;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 #root [data-ui~='wl-plate'] { box-shadow: 0 18px 50px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.6) inset; }
@@ -445,7 +442,7 @@
 #root [data-ui~='wl-hello'] {
   background: linear-gradient(100deg, #ffffff 0%, #ffffff 40%, #ffd0d3 50%, #ffffff 60%, #ffffff 100%);
   background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-  animation: wl-sheen 7s ease-in-out infinite; text-shadow: none;
+  background-position: 0 0; text-shadow: none;
 }
 #root [data-ui~='wl-hello'] > * { -webkit-text-fill-color: #e30614; }
 @keyframes wl-sheen { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
@@ -461,7 +458,7 @@
 #root [data-ui~='wl-feat']::before, #root [data-ui~='wl-feat-gold']::before {
   content: ''; position: absolute; inset: -60%; z-index: -1;
   background: conic-gradient(from 0deg, transparent 0 60%, rgba(255,80,90,0.95) 75%, #fff 80%, rgba(227,6,20,0.95) 85%, transparent 100%);
-  animation: wl-spin 6s linear infinite;
+  animation: wl-spin 6s linear infinite; will-change: transform;
 }
 #root [data-ui~='wl-feat-gold']::before {
   background: conic-gradient(from 0deg, transparent 0 60%, rgba(233,185,73,0.95) 75%, #fff6dc 80%, rgba(233,185,73,0.95) 85%, transparent 100%);
@@ -482,7 +479,6 @@
 
 /* Zeilen: Glas, gestaffelt einblenden */
 #root [data-ui~='wl-row'], #root [data-ui~='wl-row-gold'], #root [data-ui~='wl-glass'] {
-  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
   box-shadow: 0 14px 40px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08);
   animation: wl-rise .9s cubic-bezier(.2,.8,.2,1) both;
 }
@@ -504,7 +500,7 @@
 #root [data-ui~='wl-line-gold'] { background: linear-gradient(90deg, rgba(233,185,73,0.8), rgba(255,255,255,0.06)) !important; }
 
 /* Laufband */
-#root [data-ui~='wl-ticker'] { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 -20px 50px rgba(0,0,0,0.4); }
+#root [data-ui~='wl-ticker'] { box-shadow: 0 -20px 50px rgba(0,0,0,0.4); }
 #root [data-ui~='wl-marquee'] { width: max-content; animation: wl-marquee 60s linear infinite; }
 @keyframes wl-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
