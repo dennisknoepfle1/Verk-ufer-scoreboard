@@ -13,6 +13,7 @@ export default function Vorschau() {
   const { setPreview } = useAuth();
   const { data: people } = useLive(() => fetchPeople(), []);
   const sellers = (people ?? []).filter((p) => p.role === 'seller');
+  const buyers = (people ?? []).filter((p) => p.role === 'buyer');
 
   function start(v: ViewAs, to: string) {
     setPreview(v);
@@ -37,6 +38,18 @@ export default function Vorschau() {
           </View>
         ))}
         {people && sellers.length === 0 && <Muted>Noch keine freigegebenen Verkäufer.</Muted>}
+      </Card>
+      <Card>
+        <H2>🔑 Als Einkäufer</H2>
+        <Muted>Eigene Ankaufstermine (Kunde, Fahrzeug, Preisvorstellung).</Muted>
+        {buyers.map((p) => (
+          <View key={p.id} style={styles.row}>
+            <Avatar id={p.id} name={p.full_name} size={28} />
+            <Text style={styles.name}>{p.full_name || 'Ohne Namen'}</Text>
+            <Button small title="Ansehen" onPress={() => start({ role: 'buyer', id: p.id, name: p.full_name }, '/kalender')} />
+          </View>
+        ))}
+        {people && buyers.length === 0 && <Muted>Noch keine freigegebenen Einkäufer. Freigeben unter Team und Ziele.</Muted>}
       </Card>
       <Card>
         <H2>🚚 Als Dispo</H2>

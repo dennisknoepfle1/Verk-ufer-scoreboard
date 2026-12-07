@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 
 export type WelcomeItem = {
   id: number;
-  kind: 'verkauf' | 'auslieferung';
+  kind: 'verkauf' | 'auslieferung' | 'ankauf';
   starts_at: string;
   guest: string | null;
   seller_id: string;

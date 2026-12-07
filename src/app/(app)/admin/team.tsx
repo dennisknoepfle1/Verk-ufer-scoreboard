@@ -95,6 +95,7 @@ export default function Team() {
               <Button small title="Als Verkäufer" onPress={() => setStatus(p.id, 'active', 'seller')} />
               <Button small variant="ghost" title="Als Dispo" onPress={() => setStatus(p.id, 'active', 'dispo')} />
               <Button small variant="ghost" title="Als Empfang" onPress={() => setStatus(p.id, 'active', 'reception')} />
+              <Button small variant="ghost" title="Als Einkäufer" onPress={() => setStatus(p.id, 'active', 'buyer')} />
               <Button small variant="ghost" title="Als Bereitstellung" onPress={() => setStatus(p.id, 'active', 'prep')} />
               <Button small variant="ghost" title="Ablehnen" onPress={() => setStatus(p.id, 'inactive')} />
             </View>
@@ -105,7 +106,7 @@ export default function Team() {
       {staff.length > 0 && (
         <Card>
           <H2>Rollen für den Kalender</H2>
-          <Muted>Verkäufer sehen nur ihre eigenen Termine. Dispo trägt Auslieferungen für alle Verkäufer ein und sieht alle Termine. Empfang sieht alle Termine, trägt aber nichts ein. Bereitstellung (z. B. Azubi) sieht nur die Fahrzeuge, die ihr zum Bereitstellen gegeben werden, ohne Kundendaten.</Muted>
+          <Muted>Verkäufer sehen nur ihre eigenen Termine. Dispo trägt Auslieferungen für alle Verkäufer ein und sieht alle Termine. Empfang sieht alle Termine, trägt aber nichts ein. Einkäufer tragen eigene Ankaufstermine ein (Kunde verkauft uns sein Auto) und sehen nur diese. Bereitstellung (z. B. Azubi) sieht nur die Fahrzeuge, die ihr zum Bereitstellen gegeben werden, ohne Kundendaten.</Muted>
           {staff.map((p) => (
             <View key={p.id} style={styles.row}>
               <Text style={[styles.name, p.status === 'inactive' && { color: colors.muted }]} numberOfLines={1}>
@@ -114,7 +115,7 @@ export default function Team() {
               </Text>
               <Choice
                 value={p.role}
-                options={(['seller', 'dispo', 'reception', 'prep'] as const).map((r) => ({ key: r, label: ROLE_LABEL[r] }))}
+                options={(['seller', 'buyer', 'dispo', 'reception', 'prep'] as const).map((r) => ({ key: r, label: ROLE_LABEL[r] }))}
                 onChange={(r) => r !== p.role && setRole(p.id, r)}
               />
               {p.role !== 'seller' && (

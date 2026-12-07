@@ -169,3 +169,15 @@ test('Delegieren und Weitergeben: eigener Verkäufer, Admin, Dispo bei Ausliefer
   assert.deepEqual(canCreateKinds('prep'), []);
   assert.equal(canSeeAll('prep'), false);
 });
+
+test('Ankauf: Fahrzeug Pflicht, Preisvorstellung optional, keine Bestandsnummer', () => {
+  const d = { ...emptyDraft('ankauf', 'b', '2026-12-08'), time: '11:00', customer_name: 'Herr Golf' };
+  assert.deepEqual(validateDraft(d), { error: 'Bitte angeben, welches Fahrzeug der Kunde verkaufen möchte.' });
+  const r = validateDraft({ ...d, offer_vehicle: ' VW Golf 7 ', offer_price: '12.500' });
+  assert.ok('row' in r);
+  assert.equal(r.row.offer_vehicle, 'VW Golf 7');
+  assert.equal(r.row.offer_price, 12500);
+  assert.equal(r.row.stock_no, null);
+  const ohne = validateDraft({ ...d, offer_vehicle: 'Polo' });
+  assert.ok('row' in ohne && ohne.row.offer_price === null);
+});

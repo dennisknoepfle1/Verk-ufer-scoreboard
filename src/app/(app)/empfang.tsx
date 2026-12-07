@@ -8,6 +8,7 @@ import { Logo, ui } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { canSeeAll, isoDate, needsPrep, rangeOf, timeLabel, type Appointment, type Role } from '@/lib/calendar';
 import { useAutoUpdate } from '@/lib/auto-update';
+import { eur } from '@/lib/format';
 import { fetchAppointments, fetchPeople, fetchWalkInCandidates, markArrived, markTaken, nudgeSeller, walkIn, type WalkInCandidate } from '@/lib/calendar-data';
 import { useLive } from '@/lib/data';
 
@@ -153,6 +154,8 @@ export default function Empfang() {
 
 function Visit({ a, now, seller, busy, onArrive, onTake, onNudge, compact }: { a: Appointment; now: number; seller: string; busy: boolean; onArrive: () => void; onTake: () => void; onNudge: () => void; compact?: boolean }) {
   const delivery = a.kind === 'auslieferung';
+  const buy = a.kind === 'ankauf';
+  const stripe = delivery ? '#4b8fe0' : buy ? '#2fbf7a' : '#f0232f';
   const wait = a.arrived_at && !a.taken_at ? minsSince(a.arrived_at, now) : null;
   const late = !a.arrived_at && !a.outcome && new Date(a.starts_at).getTime() < now;
   const until = Math.ceil((new Date(a.starts_at).getTime() - now) / 60000);
@@ -162,10 +165,10 @@ function Visit({ a, now, seller, busy, onArrive, onTake, onNudge, compact }: { a
   const tone = wait == null ? null : wait >= 10 ? 'red' : wait >= 5 ? 'orange' : 'green';
   return (
     <View style={[styles.visit, soon && styles.visitSoon, compact && { opacity: 0.6 }]} {...ui(tone === 'red' || soon ? 'pb-stat-alarm' : 'pb-stat')}>
-      <View style={[styles.stripe, { backgroundColor: delivery ? '#4b8fe0' : '#f0232f' }]} />
+      <View style={[styles.stripe, { backgroundColor: stripe }]} />
       <View style={styles.visitTop}>
         <Text style={styles.time}>{timeLabel(a.starts_at)}</Text>
-        <Text style={[styles.kind, { color: delivery ? '#7fb2ee' : '#ff6b72' }]}>{delivery ? '🚚 AUSLIEFERUNG' : '🤝 VERKAUF'}</Text>
+        <Text style={[styles.kind, { color: delivery ? '#7fb2ee' : buy ? '#5cd69c' : '#ff6b72' }]}>{delivery ? '🚚 AUSLIEFERUNG' : buy ? '🔑 ANKAUF' : '🤝 VERKAUF'}</Text>
         {late && <Text style={styles.late}>verspätet</Text>}
         {soon && <Text style={styles.soon}>{until <= 0 ? 'jetzt' : `in ${until} Min.`}</Text>}
       </View>
@@ -174,14 +177,26 @@ function Visit({ a, now, seller, busy, onArrive, onTake, onNudge, compact }: { a
       </Text>
       <View style={styles.sellerRow}>
         <Avatar id={a.seller_id} name={seller} size={24} />
-        <Text style={styles.seller}>{seller}</Text>
+        <Text style={styles.seller}>
+          {seller}
+          {buy ? <Text style={styles.role}> · Einkäufer</Text> : null}
+        </Text>
       </View>
       {!compact && (
         <>
-          <Text style={styles.vehicle} numberOfLines={1}>
-            {a.stock_no ? `🚗 #${a.stock_no}` : `🚶 Laufkunde${a.notes ? ` · ${a.notes}` : ''}`}
-            {a.vehicle_label ? ` · ${a.vehicle_label}` : ''}
-          </Text>
+          {buy ? (
+            <View style={styles.offer}>
+              <Text style={styles.offerCar} numberOfLines={2}>
+                🔑 Will verkaufen: {a.offer_vehicle ?? 'Fahrzeug'}
+              </Text>
+              <Text style={styles.offerPrice}>{a.offer_price != null ? `Preisvorstellung ${eur(a.offer_price)}` : 'Preisvorstellung noch offen'}</Text>
+            </View>
+          ) : (
+            <Text style={styles.vehicle} numberOfLines={1}>
+              {a.stock_no ? `🚗 #${a.stock_no}` : `🚶 Laufkunde${a.notes ? ` · ${a.notes}` : ''}`}
+              {a.vehicle_label ? ` · ${a.vehicle_label}` : ''}
+            </Text>
+          )}
           <View style={styles.chips}>
             {a.partner_joins && <Text style={styles.chip}>👥 mit Partner</Text>}
             {a.trade_in && <Text style={styles.chip}>🔄 bringt Inzahlungnahme</Text>}
@@ -283,6 +298,10 @@ function WalkIn({ onDone }: { onDone: (msg: string) => void }) {
 }
 
 const styles = StyleSheet.create({
+  role: { color: '#5cd69c', fontWeight: '800', fontSize: 13 },
+  offer: { backgroundColor: '#13281d', borderRadius: 12, padding: 10, gap: 2, borderWidth: 1, borderColor: '#1f5a3c' },
+  offerCar: { color: '#e9fff3', fontWeight: '800', fontSize: 15 },
+  offerPrice: { color: '#5cd69c', fontWeight: '900', fontSize: 15 },
   walkBtn: { backgroundColor: '#2b2c2e', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 18, borderWidth: 1, borderColor: '#45474a' },
   walkBtnText: { color: '#fff', fontWeight: '900', fontSize: 16 },
   walkCard: { backgroundColor: '#1e1e20', borderRadius: 18, padding: 16, gap: 10, borderWidth: 1, borderColor: '#343537' },

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, ui } from '@/components/ui';
-import { needsOutcome, needsPrep, needsPrequal, OUTCOMES, timeLabel, type Appointment } from '@/lib/calendar';
+import { BUY_OUTCOMES, KIND_LABEL, needsOutcome, needsPrep, needsPrequal, OUTCOMES, timeLabel, type Appointment } from '@/lib/calendar';
 import { eur } from '@/lib/format';
 
 const AVATAR = ['#e30614', '#1f5fa8', '#1f7a4d', '#b8891a', '#7a3fb0', '#d9480f', '#0b7285', '#54595f'];
@@ -37,32 +37,35 @@ function Chip({ text, tone = 'muted' }: { text: string; tone?: 'muted' | 'danger
 export function AppointmentRow({ a, sellerName, showDate }: { a: Appointment; sellerName?: string; showDate?: boolean }) {
   const prequal = needsPrequal(a);
   const missing = needsOutcome(a);
-  const outcome = OUTCOMES.find((o) => o.key === a.outcome);
   const delivery = a.kind === 'auslieferung';
+  const buy = a.kind === 'ankauf';
+  const outcome = (buy ? BUY_OUTCOMES : OUTCOMES).find((o) => o.key === a.outcome);
+  const tint = delivery ? '#1f5fa8' : buy ? '#1f8a5b' : colors.accent;
   const past = new Date(a.starts_at).getTime() < Date.now() - 60 * 60 * 1000 && !missing;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${delivery ? 'Auslieferung' : 'Verkaufstermin'} ${timeLabel(a.starts_at)} ${a.customer_name}`}
+      accessibilityLabel={`${KIND_LABEL[a.kind]} ${timeLabel(a.starts_at)} ${a.customer_name}`}
       onPress={() => router.push(`/kalender/${a.id}`)}
       style={({ pressed }) => [styles.row, past && { opacity: 0.6 }, pressed && { opacity: 0.8 }]}
       {...ui(delivery ? 'appt-delivery' : 'appt-sale')}
     >
-      <View style={[styles.stripe, { backgroundColor: delivery ? '#1f5fa8' : colors.accent }]} {...ui(delivery ? 'appt-stripe-blue' : 'appt-stripe')} />
+      <View style={[styles.stripe, { backgroundColor: tint }]} {...ui(delivery ? 'appt-stripe-blue' : buy ? 'appt-stripe-green' : 'appt-stripe')} />
       <View style={styles.timeCol}>
         {showDate && (
           <Text style={styles.date}>{new Date(a.starts_at).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</Text>
         )}
         <Text style={styles.time}>{timeLabel(a.starts_at)}</Text>
-        <Text style={[styles.kind, { color: delivery ? '#1f5fa8' : colors.accent }]}>{delivery ? '🚚 Ausl.' : '🤝 Verkauf'}</Text>
+        <Text style={[styles.kind, { color: tint }]}>{delivery ? '🚚 Ausl.' : buy ? '🔑 Ankauf' : '🤝 Verkauf'}</Text>
       </View>
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={styles.customer} numberOfLines={1}>
           {a.customer_name}
         </Text>
         <Text style={styles.vehicle} numberOfLines={2}>
-          {a.stock_no ? `🚗 #${a.stock_no}` : '🚶 Laufkunde'}
-          {a.vehicle_label ? ` · ${a.vehicle_label}` : ''}
+          {buy
+            ? `🔑 Bringt: ${a.offer_vehicle ?? 'Fahrzeug'}${a.offer_price != null ? ` · ${eur(a.offer_price)}` : ''}`
+            : `${a.stock_no ? `🚗 #${a.stock_no}` : '🚶 Laufkunde'}${a.vehicle_label ? ` · ${a.vehicle_label}` : ''}`}
         </Text>
         {sellerName ? (
           <View style={styles.sellerLine}>

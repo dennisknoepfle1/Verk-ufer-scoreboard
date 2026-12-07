@@ -128,7 +128,8 @@ export default function Willkommen() {
   const next = items.find((i) => !i.arrived && new Date(i.starts_at).getTime() > now.getTime());
   const rest = items.filter((i) => i !== next);
   const deliveries = rest.filter((i) => i.kind === 'auslieferung');
-  const sales = rest.filter((i) => i.kind === 'verkauf');
+  // Verkaufs- und Ankaufstermine zusammen; das Terminal zeigt nur den Namen (Dennis 07.12.).
+  const sales = rest.filter((i) => i.kind !== 'auslieferung');
   const rs = s * (rest.length > 6 ? 0.8 : rest.length > 4 ? 0.9 : 1);
   const bn = berlin(now);
   const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;

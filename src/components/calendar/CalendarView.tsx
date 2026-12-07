@@ -56,9 +56,10 @@ export function CalendarView() {
   }, [week, role, profile?.id]);
 
   const names = useMemo(() => Object.fromEntries((data?.people ?? []).map((p) => [p.id, p.full_name])), [data?.people]);
-  const sellers = (data?.people ?? []).filter((p) => p.role === 'seller');
-  // Verkäufer: nur eigene (regelt auch die Datenbank; hier zusätzlich für die Admin-Vorschau).
-  const weekList = (data?.list ?? []).filter((a) => (role !== 'seller' || a.seller_id === profile?.id) && (seller === 'alle' || a.seller_id === seller) && (kind === 'alle' || a.kind === kind));
+  const sellers = (data?.people ?? []).filter((p) => p.role === 'seller' || p.role === 'buyer');
+  // Verkäufer und Einkäufer: nur eigene (regelt auch die Datenbank; hier zusätzlich für die Admin-Vorschau).
+  const ownOnly = role === 'seller' || role === 'buyer';
+  const weekList = (data?.list ?? []).filter((a) => (!ownOnly || a.seller_id === profile?.id) && (seller === 'alle' || a.seller_id === seller) && (kind === 'alle' || a.kind === kind));
   const shown = day === 'woche' ? weekList : weekList.filter((a) => isoDate(new Date(a.starts_at)) === day);
   const days = groupByDay(shown);
   const kinds = canCreateKinds(role);
@@ -69,7 +70,7 @@ export function CalendarView() {
   // Kennzahlen für den Kopfbereich
   const todays = weekList.filter((a) => isoDate(new Date(a.starts_at)) === today);
   const next = weekList.find((a) => new Date(a.starts_at).getTime() > now);
-  const sales = weekList.filter((a) => a.kind === 'verkauf');
+  const sales = weekList.filter((a) => a.kind === (role === 'buyer' ? 'ankauf' : 'verkauf'));
   const prequalOk = sales.filter((a) => a.prequalified).length;
   const decided = sales.filter((a) => a.outcome);
   const won = decided.filter((a) => a.outcome === 'abgeschlossen').length;
@@ -87,7 +88,7 @@ export function CalendarView() {
         <View {...ui('hero-orb')} />
         <View style={styles.heroTop}>
           <View style={{ flex: 1, minWidth: 180 }}>
-            <Text style={styles.heroLabel}>📅 {role === 'seller' ? 'Mein Kalender' : 'Kalender · alle Verkäufer'}</Text>
+            <Text style={styles.heroLabel}>📅 {ownOnly ? 'Mein Kalender' : 'Kalender · alle Verkäufer'}</Text>
             <Text style={styles.heroBig}>
               {week === weekStart() ? todays.length : weekList.length}
               <Text style={styles.heroUnit}> {week === weekStart() ? (todays.length === 1 ? 'Termin heute' : 'Termine heute') : 'Termine in der Woche'}</Text>
@@ -103,22 +104,23 @@ export function CalendarView() {
           </View>
           <View style={styles.actions}>
             {kinds.includes('verkauf') && <HeroButton title="+ Verkaufstermin" onPress={() => router.push(`/kalender/neu?art=verkauf&datum=${day === 'woche' ? today : day}`)} />}
+            {kinds.includes('ankauf') && <HeroButton title="+ Ankauf" onPress={() => router.push(`/kalender/neu?art=ankauf&datum=${day === 'woche' ? today : day}`)} />}
             {kinds.includes('auslieferung') && <HeroButton title="+ Auslieferung" onPress={() => router.push(`/kalender/neu?art=auslieferung&datum=${day === 'woche' ? today : day}`)} />}
           </View>
         </View>
         <View style={styles.stats}>
           <Stat value={String(weekList.length)} label="Termine Woche" />
-          <Stat value={sales.length ? `${prequalOk}/${sales.length}` : '–'} label="vorqualifiziert" warn={prequal.length > 0} />
-          <Stat value={quote == null ? '–' : `${quote} %`} label={`Abschluss (${won}/${decided.length})`} />
+          {role !== 'buyer' && <Stat value={sales.length ? `${prequalOk}/${sales.length}` : '–'} label="vorqualifiziert" warn={prequal.length > 0} />}
+          <Stat value={quote == null ? '–' : `${quote} %`} label={`${role === 'buyer' ? 'Angekauft' : 'Abschluss'} (${won}/${decided.length})`} />
         </View>
       </View>
 
       {uebergeben ? <Notice tone="good">🔁 Termin an {String(uebergeben)} übergeben. Alles Besprochene ist mitgegangen.</Notice> : null}
-      {role === 'seller' && <PushCard />}
+      {ownOnly && <PushCard />}
 
       <View style={styles.quick}>
         {all && <QuickLink icon="🛎️" label="Empfang heute" onPress={() => router.push('/empfang')} />}
-        <QuickLink icon="🚗" label="Fahrzeuge bereitstellen" onPress={() => router.push('/kalender/fahrzeuge')} />
+        {role !== 'buyer' && <QuickLink icon="🚗" label="Fahrzeuge bereitstellen" onPress={() => router.push('/kalender/fahrzeuge')} />}
         {(role === 'admin' || role === 'dispo') && <QuickLink icon="🧑‍🔧" label="Bereitstellung" onPress={() => router.push('/bereitstellen')} />}
         {role === 'admin' && <QuickLink icon="📊" label="Termin-Quote" onPress={() => router.push('/admin/termine')} />}
       </View>
@@ -169,7 +171,7 @@ export function CalendarView() {
 
       {all && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          <Filter on={seller === 'alle'} label="Alle Verkäufer" onPress={() => setSeller('alle')} />
+          <Filter on={seller === 'alle'} label="Alle" onPress={() => setSeller('alle')} />
           {sellers.map((p) => (
             <Filter key={p.id} on={seller === p.id} label={p.full_name || 'Ohne Namen'} onPress={() => setSeller(p.id)} avatar={<Avatar id={p.id} name={p.full_name} size={20} />} />
           ))}
@@ -177,6 +179,7 @@ export function CalendarView() {
           <Filter on={kind === 'alle'} label="Alles" onPress={() => setKind('alle')} />
           <Filter on={kind === 'verkauf'} label="🤝 Verkauf" onPress={() => setKind('verkauf')} />
           <Filter on={kind === 'auslieferung'} label="🚚 Auslieferung" onPress={() => setKind('auslieferung')} />
+          <Filter on={kind === 'ankauf'} label="🔑 Ankauf" onPress={() => setKind('ankauf')} />
         </ScrollView>
       )}
 
