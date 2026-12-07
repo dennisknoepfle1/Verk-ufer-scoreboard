@@ -1,8 +1,9 @@
 -- Online-Buchung von Auslieferungen (Dennis 07.12.2026, ersetzt Microsoft Bookings):
--- Jeder Verkäufer hat einen festen Link (/termin?v=<schlüssel>). Die Dispo schickt ihn dem Kunden, optional mit
--- Bestandsnummer (&fz=164). Der Kunde wählt eine freie Zeit des Verkäufers und trägt Name + Telefon ein.
--- Der Termin landet als Auslieferung im Kalender (Verkäufer, Empfang, Dispo, Bereitstellung).
--- Kunden sehen nur: Vorname/Name des Verkäufers, freie Zeiten, Marke + Modell (nie Kundendaten, nie andere Termine).
+-- Die Dispo erstellt für den Kunden einen Link zum Verkäufer (/termin?e=<schlüssel>), optional mit Bestandsnummer.
+-- Der Kunde kann frühestens 5 Stunden nach Erstellen des Links buchen (auch am selben Tag), jeder Link einmal.
+-- Nur Auslieferungen blockieren sich gegenseitig (nie zwei zur gleichen Zeit), Verkaufstermine zählen nicht.
+-- Bei einer Buchung bekommen Dispo und Bereitstellung eine Nachricht; beim Verkäufer steht sie im Kalender.
+-- Kunden sehen nur: Verkäufer, freie Zeiten, Marke + Modell (nie Kundendaten, nie andere Termine).
 
 -- ---------- Einstellungen ----------
 alter table public.calendar_settings
@@ -11,16 +12,8 @@ alter table public.calendar_settings
   add column book_saturday boolean not null default true,
   add column book_sat_to time not null default '14:00',
   add column book_minutes int not null default 60 check (book_minutes between 15 and 240),
-  add column book_days_ahead int not null default 21 check (book_days_ahead between 1 and 90);
-
--- ---------- Links je Verkäufer ----------
-create table public.booking_links (
-  seller_id uuid primary key references public.profiles (id) on delete cascade,
-  token text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 24),
-  created_at timestamptz not null default now()
-);
-alter table public.booking_links enable row level security;
--- Kein direkter Zugriff; booking_links_list() für Admin und Dispo.
+  add column book_days_ahead int not null default 21 check (book_days_ahead between 1 and 90),
+  add column book_lead_hours int not null default 5 check (book_lead_hours between 0 and 72);
 
 -- ---------- Termine ----------
 alter table public.appointments
@@ -52,44 +45,64 @@ revoke execute on function public.appointments_guard_online() from public, anon,
 create trigger appointments_guard_online before insert or update on public.appointments
   for each row execute function public.appointments_guard_online();
 
--- ---------- Admin/Dispo: Links ----------
-create function public.booking_links_list()
-returns table (seller_id uuid, full_name text, token text)
+-- ---------- Einladungen (ein Link je Kunde) ----------
+create table public.booking_invites (
+  id bigint generated always as identity primary key,
+  token text not null unique default replace(gen_random_uuid()::text, '-', ''),
+  seller_id uuid not null references public.profiles (id) on delete cascade,
+  stock_no text check (stock_no is null or stock_no ~ '^[0-9]{1,6}$'),
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  appointment_id bigint references public.appointments (id) on delete set null,
+  booked_at timestamptz
+);
+alter table public.booking_invites enable row level security;
+-- Kein direkter Zugriff; nur über die Funktionen unten.
+
+-- Dispo/Admin: Link für einen Kunden erstellen (Verkäufer + optional Bestandsnummer).
+create function public.booking_invite_create(p_seller uuid, p_stock text default null) returns text
 language plpgsql security definer set search_path = public as $$
+declare
+  v_token text;
+  v_stock text := nullif(regexp_replace(regexp_replace(coalesce(p_stock, ''), '\D', '', 'g'), '^0+(?=\d)', ''), '');
 begin
   if not (is_active_user() and my_role() in ('admin', 'dispo')) then
     raise exception 'Nur Admin und Dispo' using errcode = '42501';
   end if;
-  insert into booking_links (seller_id)
-    select p.id from profiles p where p.status = 'active' and p.role::text = 'seller'
-    on conflict do nothing;
-  return query
-    select p.id, p.full_name, l.token
-    from profiles p join booking_links l on l.seller_id = p.id
-    where p.status = 'active' and p.role::text = 'seller'
-    order by p.full_name;
-end;
-$$;
-revoke execute on function public.booking_links_list() from public, anon;
-grant execute on function public.booking_links_list() to authenticated;
-
--- Neuer Link für einen Verkäufer (alter geht dann nicht mehr), nur Admin.
-create function public.booking_link_renew(p_seller uuid) returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  if not is_admin() then
-    raise exception 'Nur Admins' using errcode = '42501';
+  if not exists (select 1 from profiles where id = p_seller and status = 'active' and role::text in ('seller', 'admin')) then
+    raise exception 'Unbekannter Verkäufer' using errcode = '22023';
   end if;
-  update booking_links set token = substr(replace(gen_random_uuid()::text, '-', ''), 1, 24), created_at = now() where seller_id = p_seller;
+  if v_stock is not null and length(v_stock) > 6 then
+    raise exception 'Bestandsnummer zu lang' using errcode = '22023';
+  end if;
+  insert into booking_invites (seller_id, stock_no, created_by) values (p_seller, v_stock, auth.uid()) returning token into v_token;
+  return v_token;
 end;
 $$;
-revoke execute on function public.booking_link_renew(uuid) from public, anon;
-grant execute on function public.booking_link_renew(uuid) to authenticated;
+revoke execute on function public.booking_invite_create(uuid, text) from public, anon;
+grant execute on function public.booking_invite_create(uuid, text) to authenticated;
+
+-- Dispo/Admin: zuletzt erstellte Links mit Stand (offen / gebucht).
+create function public.booking_invites_recent()
+returns table (id bigint, token text, seller_id uuid, seller_name text, stock_no text, created_at timestamptz,
+  booked_at timestamptz, starts_at timestamptz, customer_name text)
+language sql stable security definer set search_path = public as $$
+  select i.id, i.token, i.seller_id, sp.full_name, i.stock_no, i.created_at, i.booked_at, a.starts_at, a.customer_name
+  from booking_invites i
+  left join profiles sp on sp.id = i.seller_id
+  left join appointments a on a.id = i.appointment_id
+  where is_active_user() and my_role() in ('admin', 'dispo')
+    and i.created_at > now() - interval '30 days'
+  order by i.created_at desc
+  limit 40;
+$$;
+revoke execute on function public.booking_invites_recent() from public, anon;
+grant execute on function public.booking_invites_recent() to authenticated;
 
 -- ---------- Freie Zeiten ----------
--- Alle buchbaren Startzeiten eines Verkäufers (deutsche Zeit) zwischen morgen und book_days_ahead.
--- Belegt ist eine Zeit, wenn sich ein anderer Termin des Verkäufers (Annahme: so lang wie book_minutes) überschneidet.
-create function public.booking_free_slots(p_seller uuid, p_now timestamptz default now())
+-- Alle buchbaren Startzeiten (deutsche Zeit) ab p_earliest bis book_days_ahead. Belegt ist eine Zeit nur, wenn sich
+-- eine andere Auslieferung (egal welcher Verkäufer, Annahme: so lang wie book_minutes) überschneidet.
+create function public.booking_free_slots(p_earliest timestamptz, p_now timestamptz default now())
 returns setof timestamptz
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -99,22 +112,22 @@ declare
   ends time;
   ts timestamptz;
   dur interval;
+  first_ts timestamptz := greatest(p_earliest, p_now);
   today date := (p_now at time zone 'Europe/Berlin')::date;
 begin
   select * into s from calendar_settings limit 1;
   dur := make_interval(mins => s.book_minutes);
-  for d in select generate_series(today + 1, today + s.book_days_ahead, interval '1 day')::date loop
+  for d in select generate_series(today, today + s.book_days_ahead, interval '1 day')::date loop
     continue when extract(dow from d) = 0;
     continue when extract(dow from d) = 6 and not s.book_saturday;
     ends := case when extract(dow from d) = 6 then s.book_sat_to else s.book_to end;
     t := s.book_from;
     while t + dur <= ends and t + dur > t loop
       ts := (d + t) at time zone 'Europe/Berlin';
-      if not exists (
+      if ts >= first_ts and not exists (
         select 1 from appointments a
-        where a.seller_id = p_seller
+        where a.kind = 'auslieferung'
           and a.starts_at < ts + dur and a.starts_at + dur > ts
-          and not (a.kind = 'verkauf' and a.outcome = 'nicht_erschienen')
       ) then
         return next ts;
       end if;
@@ -123,67 +136,77 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function public.booking_free_slots(uuid, timestamptz) from public, anon, authenticated;
+revoke execute on function public.booking_free_slots(timestamptz, timestamptz) from public, anon, authenticated;
 
--- Marke + Modell zur Bestandsnummer (offene Asana-Aufgabe), für die Kundenseite.
+-- Marke + Modell zur Bestandsnummer (Asana), für die Kundenseite.
 create function public.booking_vehicle(p_stock text) returns text
 language sql stable security definer set search_path = public as $$
   select welcome_vehicle_label(d.name)
   from asana_current() d
   where p_stock ~ '^[0-9]{1,6}$'
-    and d.name ~ ('#\s*0*' || regexp_replace(p_stock, '^0+(?=\d)', '') || '(\D|$)')
+    and d.name ~ ('#\s*0*' || p_stock || '(\D|$)')
     and d.section not ilike '%storno%'
   order by d.completed, d.created_at desc
   limit 1;
 $$;
 revoke execute on function public.booking_vehicle(text) from public, anon, authenticated;
 
--- Für die Kundenseite: Verkäufer, Fahrzeug (falls Bestandsnummer im Link), freie Zeiten.
-create function public.booking_info(p_token text, p_stock text default null)
+-- Für die Kundenseite: Verkäufer, Fahrzeug, freie Zeiten; bei schon genutztem Link der gebuchte Termin.
+create function public.booking_info(p_token text)
 returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
-  l booking_links;
+  i booking_invites;
   p profiles;
   s calendar_settings;
+  a appointments;
 begin
-  select * into l from booking_links where token = p_token;
-  select * into p from profiles where id = l.seller_id and status = 'active' and role::text in ('seller', 'admin');
-  if l.seller_id is null or p.id is null then
+  select * into i from booking_invites where token = p_token and created_at > now() - interval '30 days';
+  select * into p from profiles where id = i.seller_id and status = 'active';
+  if i.id is null or p.id is null then
     raise exception 'Unbekannter Link' using errcode = '42501';
   end if;
   select * into s from calendar_settings limit 1;
+  if i.appointment_id is not null then
+    select * into a from appointments where id = i.appointment_id;
+  end if;
   return jsonb_build_object(
     'seller_id', p.id,
     'seller_name', p.full_name,
-    'vehicle', case when p_stock is not null then booking_vehicle(p_stock) end,
+    'vehicle', case when i.stock_no is not null then booking_vehicle(i.stock_no) end,
     'minutes', s.book_minutes,
-    'slots', coalesce((select jsonb_agg(x order by x) from booking_free_slots(p.id) x), '[]'::jsonb)
+    'booked', case when a.id is not null then a.starts_at end,
+    'slots', case when i.booked_at is not null then '[]'::jsonb else coalesce((
+      select jsonb_agg(x order by x) from booking_free_slots(i.created_at + make_interval(hours => s.book_lead_hours)) x), '[]'::jsonb) end
   );
 end;
 $$;
-revoke execute on function public.booking_info(text, text) from public;
-grant execute on function public.booking_info(text, text) to anon, authenticated;
+revoke execute on function public.booking_info(text) from public;
+grant execute on function public.booking_info(text) to anon, authenticated;
 
--- Termin buchen. Schutz: nur freie Zeiten aus booking_free_slots, höchstens 6 Online-Buchungen je Verkäufer und
--- Stunde, dieselbe Telefonnummer nur einmal pro Verkäufer in der Zukunft.
+-- Termin buchen: jeder Link einmal, nur freie Zeiten aus booking_free_slots.
 create function public.book_delivery(p_token text, p_starts_at timestamptz, p_name text, p_phone text,
-  p_email text default null, p_stock text default null, p_vehicle text default null, p_message text default null)
+  p_email text default null, p_vehicle text default null, p_message text default null)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  l booking_links;
+  i booking_invites;
   p profiles;
+  s calendar_settings;
   v_phone text := regexp_replace(coalesce(p_phone, ''), '[^0-9+]', '', 'g');
-  v_stock text := nullif(regexp_replace(coalesce(p_stock, ''), '\D', '', 'g'), '');
   v_label text;
   v_id bigint;
   v_notes text;
 begin
-  select * into l from booking_links where token = p_token;
-  select * into p from profiles where id = l.seller_id and status = 'active' and role::text in ('seller', 'admin');
-  if l.seller_id is null or p.id is null then
+  -- Eine Sperre für alle Buchungen, damit nie zwei Auslieferungen dieselbe Zeit bekommen.
+  perform pg_advisory_xact_lock(hashtext('online-booking'));
+  select * into i from booking_invites where token = p_token and created_at > now() - interval '30 days' for update;
+  select * into p from profiles where id = i.seller_id and status = 'active';
+  if i.id is null or p.id is null then
     raise exception 'Unbekannter Link' using errcode = '42501';
+  end if;
+  if i.booked_at is not null then
+    raise exception 'Über diesen Link wurde schon ein Termin gebucht. Für Änderungen rufen Sie uns bitte an.' using errcode = 'P0B03';
   end if;
   if length(trim(coalesce(p_name, ''))) < 2 or length(trim(p_name)) > 120 then
     raise exception 'Bitte Ihren Namen angeben' using errcode = '22023';
@@ -194,36 +217,28 @@ begin
   if p_email is not null and trim(p_email) <> '' and trim(p_email) !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
     raise exception 'Bitte eine gültige E-Mail-Adresse angeben' using errcode = '22023';
   end if;
-  if v_stock is not null and length(v_stock) > 6 then
-    v_stock := null;
-  end if;
-  -- Sperre je Verkäufer, damit nicht zwei Kunden gleichzeitig dieselbe Zeit bekommen.
-  perform pg_advisory_xact_lock(hashtext('booking-' || p.id::text));
-  if not exists (select 1 from booking_free_slots(p.id) x where x = p_starts_at) then
+  select * into s from calendar_settings limit 1;
+  if not exists (select 1 from booking_free_slots(i.created_at + make_interval(hours => s.book_lead_hours)) x where x = p_starts_at) then
     raise exception 'Diese Zeit ist leider nicht mehr frei. Bitte eine andere wählen.' using errcode = 'P0B01';
   end if;
-  if (select count(*) from appointments a where a.seller_id = p.id and a.booked_online and a.created_at > now() - interval '1 hour') >= 6 then
-    raise exception 'Gerade sind zu viele Buchungen eingegangen. Bitte in einer Stunde erneut versuchen oder anrufen.' using errcode = 'P0B02';
-  end if;
-  if exists (select 1 from appointments a where a.seller_id = p.id and a.booked_online and a.starts_at > now()
-             and regexp_replace(coalesce(a.customer_phone, ''), '[^0-9+]', '', 'g') = v_phone) then
-    raise exception 'Für diese Telefonnummer ist schon ein Termin gebucht. Für Änderungen rufen Sie uns bitte an.' using errcode = 'P0B03';
-  end if;
-  v_label := case when v_stock is not null then booking_vehicle(v_stock) end;
+  v_label := case when i.stock_no is not null then booking_vehicle(i.stock_no) end;
   v_notes := '🌐 Online gebucht'
-    || case when v_label is null and nullif(trim(coalesce(p_vehicle, '')), '') is not null then E'\nFahrzeug laut Kunde: ' || left(trim(p_vehicle), 200) else '' end
+    || case when i.stock_no is null and nullif(trim(coalesce(p_vehicle, '')), '') is not null then E'\nFahrzeug laut Kunde: ' || left(trim(p_vehicle), 200) else '' end
     || case when nullif(trim(coalesce(p_message, '')), '') is not null then E'\nNachricht: ' || left(trim(p_message), 1000) else '' end;
   perform set_config('app.calendar_server', 'on', true);
-  insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, vehicle_label, customer_phone, customer_email, notes, booked_online)
-  values ('auslieferung', p.id, p_starts_at, left(trim(p_name), 120), v_stock, v_label, left(trim(p_phone), 40),
-          nullif(trim(coalesce(p_email, '')), ''), v_notes, true)
+  -- created_push_at gesetzt: der Verkäufer bekommt keine „Neuer Termin“-Nachricht (Dennis), Dispo + Bereitstellung schon.
+  insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, vehicle_label, customer_phone, customer_email,
+    notes, booked_online, created_push_at)
+  values ('auslieferung', p.id, p_starts_at, left(trim(p_name), 120), i.stock_no, v_label, left(trim(p_phone), 40),
+          nullif(trim(coalesce(p_email, '')), ''), v_notes, true, now())
   returning id into v_id;
+  update booking_invites set appointment_id = v_id, booked_at = now() where id = i.id;
   perform set_config('app.calendar_server', 'off', true);
   return jsonb_build_object('id', v_id, 'starts_at', p_starts_at, 'seller_name', p.full_name, 'vehicle', v_label);
 end;
 $$;
-revoke execute on function public.book_delivery(text, timestamptz, text, text, text, text, text, text) from public;
-grant execute on function public.book_delivery(text, timestamptz, text, text, text, text, text, text) to anon, authenticated;
+revoke execute on function public.book_delivery(text, timestamptz, text, text, text, text, text) from public;
+grant execute on function public.book_delivery(text, timestamptz, text, text, text, text, text) to anon, authenticated;
 
 -- ---------- Bereitstellung sieht alle Auslieferungen automatisch ----------
 create or replace function public.prep_tasks()
@@ -291,24 +306,29 @@ begin
       returning a.*
     )
     select c.seller_id,
-      case when c.booked_online then 'Kunde hat Auslieferung gebucht 🚚' else case c.kind when 'auslieferung' then 'Neue Auslieferung 🚚' when 'ankauf' then 'Neuer Ankaufstermin 🔑' else 'Neuer Termin 📅' end end,
+      case c.kind when 'auslieferung' then 'Neue Auslieferung 🚚' when 'ankauf' then 'Neuer Ankaufstermin 🔑' else 'Neuer Termin 📅' end,
       calendar_when(c.starts_at) || ': ' || calendar_what(c),
       '/kalender/' || c.id, 'termin-neu-' || c.id
     from c;
 
-  -- 1b. Online gebuchte Auslieferung: auch Dispo und Admins Bescheid geben (Bestandsnummer ggf. nachtragen)
+  -- 1b. Online gebuchte Auslieferung (Dennis 07.12.): Dispo bekommt Kunde + Zeit, die Bereitstellung nur Zeit +
+  -- Fahrzeug (keine Kundendaten). Der Verkäufer bekommt keine Nachricht, der Termin steht einfach in seinem Kalender.
   return query
     with c as (
       update appointments a set online_push_at = p_now
       where a.booked_online and a.online_push_at is null
       returning a.*
     )
-    select p.id, '🌐 Online gebucht: Auslieferung',
-      calendar_when(c.starts_at) || ': ' || c.customer_name || ' bei ' || coalesce(sp.full_name, 'Verkäufer')
-        || case when c.stock_no is null then ' – Bestandsnummer fehlt noch' else ' · #' || c.stock_no end,
-      '/kalender/' || c.id, 'termin-online-' || c.id
+    select p.id,
+      case when p.role::text = 'prep' then '🧽 Neue Auslieferung vorbereiten' else '🌐 Auslieferung online gebucht' end,
+      calendar_when(c.starts_at) || ': '
+        || case when p.role::text = 'prep' then '' else c.customer_name || ' · ' end
+        || coalesce('#' || c.stock_no, 'Bestandsnr. fehlt') || coalesce(' ' || nullif(c.vehicle_label, ''), '')
+        || ' · ' || coalesce(sp.full_name, 'Verkäufer'),
+      case when p.role::text = 'prep' then '/bereitstellen' else '/kalender/' || c.id end,
+      'termin-online-' || c.id
     from c
-    join profiles p on p.status = 'active' and p.role::text in ('dispo', 'admin') and p.id <> c.seller_id
+    join profiles p on p.status = 'active' and p.role::text in ('dispo', 'prep')
     left join profiles sp on sp.id = c.seller_id;
 
   -- 2. Am Vortag ab 17 Uhr (nur für Termine, die vor 17 Uhr schon eingetragen waren)

@@ -1,11 +1,21 @@
-// Online-Buchung von Auslieferungen (Dennis 07.12.): ein fester Link je Verkäufer (/termin?v=…), optional mit
-// Bestandsnummer (&fz=164). Ersetzt Microsoft Bookings.
+// Online-Buchung von Auslieferungen (Dennis 07.12., ersetzt Microsoft Bookings): Die Dispo erstellt je Kunde einen Link
+// zum Verkäufer (/termin?e=…), optional mit Bestandsnummer. Buchbar frühestens 5 Std. nach dem Erstellen, einmal je Link.
 import { Platform } from 'react-native';
 
 import { supabase } from './supabase';
 
-export type BookingInfo = { seller_id: string; seller_name: string; vehicle: string | null; minutes: number; slots: string[] };
-export type BookingLink = { seller_id: string; full_name: string; token: string };
+export type BookingInfo = { seller_id: string; seller_name: string; vehicle: string | null; minutes: number; booked: string | null; slots: string[] };
+export type BookingInvite = {
+  id: number;
+  token: string;
+  seller_id: string;
+  seller_name: string | null;
+  stock_no: string | null;
+  created_at: string;
+  booked_at: string | null;
+  starts_at: string | null;
+  customer_name: string | null;
+};
 export type BookingSettings = {
   book_from: string;
   book_to: string;
@@ -13,22 +23,22 @@ export type BookingSettings = {
   book_sat_to: string;
   book_minutes: number;
   book_days_ahead: number;
+  book_lead_hours: number;
 };
 
 export const BOOKING_ERRORS: Record<string, string> = {
   P0B01: 'Diese Zeit ist leider gerade vergeben worden. Bitte wählen Sie eine andere.',
-  P0B02: 'Gerade sind sehr viele Buchungen eingegangen. Bitte versuchen Sie es später erneut oder rufen Sie uns an.',
-  P0B03: 'Für diese Telefonnummer ist schon ein Termin gebucht. Für Änderungen rufen Sie uns bitte an.',
+  P0B03: 'Über diesen Link wurde schon ein Termin gebucht. Für Änderungen rufen Sie uns bitte an.',
   '42501': 'Dieser Link ist nicht (mehr) gültig. Bitte fragen Sie bei uns nach einem neuen Link.',
 };
 
-export async function fetchBookingInfo(token: string, stock: string | null): Promise<BookingInfo> {
-  const { data, error } = await supabase.rpc('booking_info', { p_token: token, p_stock: stock });
+export async function fetchBookingInfo(token: string): Promise<BookingInfo> {
+  const { data, error } = await supabase.rpc('booking_info', { p_token: token });
   if (error) throw error;
   return data as BookingInfo;
 }
 
-export type BookingInput = { startsAt: string; name: string; phone: string; email: string; stock: string | null; vehicle: string; message: string };
+export type BookingInput = { startsAt: string; name: string; phone: string; email: string; vehicle: string; message: string };
 
 export async function bookDelivery(token: string, b: BookingInput): Promise<{ id: number; starts_at: string; seller_name: string; vehicle: string | null }> {
   const { data, error } = await supabase.rpc('book_delivery', {
@@ -37,7 +47,6 @@ export async function bookDelivery(token: string, b: BookingInput): Promise<{ id
     p_name: b.name,
     p_phone: b.phone,
     p_email: b.email.trim() || null,
-    p_stock: b.stock,
     p_vehicle: b.vehicle.trim() || null,
     p_message: b.message.trim() || null,
   });
@@ -45,21 +54,23 @@ export async function bookDelivery(token: string, b: BookingInput): Promise<{ id
   return data as { id: number; starts_at: string; seller_name: string; vehicle: string | null };
 }
 
-export async function fetchBookingLinks(): Promise<BookingLink[]> {
-  const { data, error } = await supabase.rpc('booking_links_list');
+/** Dispo/Admin: neuen Link für einen Kunden erstellen (Verkäufer + optional Bestandsnummer). */
+export async function createInvite(sellerId: string, stock: string | null): Promise<string> {
+  const { data, error } = await supabase.rpc('booking_invite_create', { p_seller: sellerId, p_stock: stock || null });
   if (error) throw error;
-  return (data ?? []) as BookingLink[];
+  return data as string;
 }
 
-export async function renewBookingLink(sellerId: string) {
-  const { error } = await supabase.rpc('booking_link_renew', { p_seller: sellerId });
-  return error;
+export async function fetchInvites(): Promise<BookingInvite[]> {
+  const { data, error } = await supabase.rpc('booking_invites_recent');
+  if (error) throw error;
+  return (data ?? []) as BookingInvite[];
 }
 
 export async function fetchBookingSettings(): Promise<BookingSettings | null> {
   const { data, error } = await supabase
     .from('calendar_settings')
-    .select('book_from, book_to, book_saturday, book_sat_to, book_minutes, book_days_ahead')
+    .select('book_from, book_to, book_saturday, book_sat_to, book_minutes, book_days_ahead, book_lead_hours')
     .maybeSingle();
   if (error) throw error;
   return data as BookingSettings | null;
@@ -70,10 +81,9 @@ export async function saveBookingSettings(s: BookingSettings) {
   return error;
 }
 
-export function bookingUrl(token: string, stock?: string | null): string {
+export function bookingUrl(token: string): string {
   const origin = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://verkaeufer-scoreboard.expo.app';
-  const nr = (stock ?? '').replace(/\D/g, '');
-  return `${origin}/termin?v=${token}${nr ? `&fz=${nr}` : ''}`;
+  return `${origin}/termin?e=${token}`;
 }
 
 export { groupSlots, icsFile } from './booking-slots';

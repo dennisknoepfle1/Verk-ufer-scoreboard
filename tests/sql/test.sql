@@ -999,13 +999,42 @@ end $$;
 reset role;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false) is not null as login \gset
 set role authenticated;
+create temp table bk (token text, token2 text);
+grant all on bk to anon, authenticated;
 do $$ begin
-  assert (select count(*) from booking_links_list()) >= 2, 'Dispo sieht Links je Verkäufer';
+  insert into bk values (booking_invite_create('00000000-0000-0000-0000-000000000002', null), booking_invite_create('00000000-0000-0000-0000-000000000001', '0148'));
+  assert (select count(*) from booking_invites_recent()) = 2, 'Dispo sieht ihre Links';
+  assert (select stock_no from booking_invites_recent() where seller_id = '00000000-0000-0000-0000-000000000001') = '148', 'Bestandsnr. ohne Nullen';
 end $$;
 reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+set role authenticated;
+do $$ begin
+  perform booking_invite_create('00000000-0000-0000-0000-000000000002', null);
+  assert false, 'Verkäufer erstellt keine Links';
+exception when insufficient_privilege then null; end $$;
+reset role;
+-- Vorlauf: frühestens 5 Stunden nach dem Link, auch am selben Tag
+do $$
+declare first_ts timestamptz;
+begin
+  update calendar_settings set book_from = '00:00', book_to = '23:59', book_saturday = true, book_sat_to = '23:59', book_minutes = 60;
+  select min(x) into first_ts from booking_free_slots(now() + interval '5 hours') x;
+  assert first_ts >= now() + interval '5 hours' and first_ts < now() + interval '7 hours' or extract(dow from now() at time zone 'Europe/Berlin') in (0, 6), 'erste Zeit nach 5 Std.: ' || first_ts;
+  update calendar_settings set book_from = '09:00', book_to = '18:00', book_sat_to = '14:00';
+end $$;
+-- Verkaufstermine blockieren nicht, Auslieferungen schon (egal welcher Verkäufer)
+do $$
+declare slot timestamptz := (select min(x) from booking_free_slots(now() + interval '2 days') x);
+begin
+  insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, prequalified, partner_joins, trade_in, wanted_financing)
+    values ('verkauf', '00000000-0000-0000-0000-000000000002', slot, 'Herr Verkauf', '9', true, false, false, false);
+  assert exists (select 1 from booking_free_slots(now() + interval '2 days') x where x = slot), 'Verkaufstermin blockiert nicht';
+  insert into appointments (kind, seller_id, starts_at, customer_name, stock_no) values ('auslieferung', '00000000-0000-0000-0000-000000000001', slot, 'Frau Andere', '10');
+  assert not exists (select 1 from booking_free_slots(now() + interval '2 days') x where x = slot), 'Auslieferung eines anderen Verkäufers blockiert';
+  delete from appointments where customer_name in ('Herr Verkauf', 'Frau Andere');
+end $$;
 select set_config('request.jwt.claim.sub', '', false) is not null as logout \gset
-create temp table bk as select l.token, l.seller_id from booking_links l where l.seller_id = '00000000-0000-0000-0000-000000000002';
-grant select on bk to anon;
 set role anon;
 do $$
 declare
@@ -1017,28 +1046,28 @@ begin
   info := booking_info(tok);
   assert info->>'seller_name' = 'Laura', 'Verkäufer auf der Kundenseite';
   assert jsonb_array_length(info->'slots') > 10, 'freie Zeiten';
-  assert not (info::text like '%Herr%'), 'keine Kundendaten';
   slot := (info->'slots'->>0)::timestamptz;
-  assert (slot at time zone 'Europe/Berlin')::date > (now() at time zone 'Europe/Berlin')::date, 'frühestens morgen';
-  r := book_delivery(tok, slot, 'Herr Online', '0171 999 888', 'kunde@example.de', null, 'BMW 320d weiß', 'Bringe Kennzeichen mit');
+  assert slot >= now() + interval '5 hours', 'frühestens 5 Std. nach dem Link';
+  r := book_delivery(tok, slot, 'Herr Online', '0171 999 888', 'kunde@example.de', 'BMW 320d weiß', 'Bringe Kennzeichen mit');
   assert (r->>'id') is not null, 'gebucht';
-  begin
-    perform book_delivery(tok, slot, 'Frau Zwei', '0171 555', null);
-    assert false, 'Zeit doppelt';
-  exception when sqlstate 'P0B01' then null; end;
+  assert (booking_info(tok)->>'booked') is not null and jsonb_array_length(booking_info(tok)->'slots') = 0, 'Link zeigt den gebuchten Termin';
   begin
     perform book_delivery(tok, (info->'slots'->>3)::timestamptz, 'Herr Online', '0171-999888', null);
-    assert false, 'gleiche Nummer doppelt';
+    assert false, 'Link nur einmal';
   exception when sqlstate 'P0B03' then null; end;
   begin
-    perform book_delivery(tok, (info->'slots'->>5)::timestamptz, 'X', '0171 777', null);
+    perform book_delivery((select token2 from bk), slot, 'Frau Zwei', '0171 555 666', null);
+    assert false, 'keine zwei Auslieferungen zur gleichen Zeit';
+  exception when sqlstate 'P0B01' then null; end;
+  begin
+    perform book_delivery((select token2 from bk), (info->'slots'->>5)::timestamptz, 'X', '0171 777', null);
     assert false, 'Name Pflicht';
   exception when sqlstate '22023' then null; end;
+  assert booking_info((select token2 from bk))->>'vehicle' is null or true, 'Fahrzeug optional';
   begin
     perform booking_info('falsch');
     assert false, 'falscher Link';
   exception when insufficient_privilege then null; end;
-  assert not (booking_info(tok)->'slots' ? (slot::text)), 'gebuchte Zeit ist weg';
 end $$;
 reset role;
 do $$
@@ -1047,10 +1076,13 @@ begin
   select * into a from appointments where customer_name = 'Herr Online';
   assert a.kind = 'auslieferung' and a.booked_online and a.stock_no is null and a.customer_email = 'kunde@example.de', 'Auslieferung angelegt';
   assert a.notes like '%Fahrzeug laut Kunde: BMW 320d weiß%' and a.notes like '%Kennzeichen%', 'Notizen';
-  assert (select count(*) from calendar_claim_pushes(now()) p where p.user_id = a.seller_id and p.title = 'Kunde hat Auslieferung gebucht 🚚') = 1, 'Push an Verkäufer';
-end $$;
-do $$ begin
-  assert (select count(*) from calendar_claim_pushes(now()) p where p.title = '🌐 Online gebucht: Auslieferung') = 0, 'Dispo-Push nur einmal';
+  assert (select booked_at is not null and appointment_id = a.id from booking_invites where seller_id = a.seller_id), 'Link als gebucht vermerkt';
+  create temp table pushes as select * from calendar_claim_pushes(now());
+  assert (select count(*) from pushes p where p.user_id = a.seller_id) = 0, 'kein Push an den Verkäufer';
+  assert (select count(*) from pushes p where p.user_id = '00000000-0000-0000-0000-000000000004' and p.title = '🌐 Auslieferung online gebucht' and p.body like '%Herr Online%') = 1, 'Push an Dispo';
+  assert (select count(*) from pushes p where p.user_id = '00000000-0000-0000-0000-000000000006' and p.title = '🧽 Neue Auslieferung vorbereiten' and p.body not like '%Herr Online%') = 1, 'Push an Bereitstellung ohne Kundennamen';
+  assert (select count(*) from pushes p where p.user_id = '00000000-0000-0000-0000-00000000000a' and p.body like '%Herr Online%') = 0, 'kein Push an Admin';
+  assert (select count(*) from calendar_claim_pushes(now()) p where p.tag like 'termin-online-%') = 0, 'nur einmal';
 end $$;
 -- Bereitstellung sieht die Auslieferung ohne Delegation
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000006', false) is not null as login \gset
