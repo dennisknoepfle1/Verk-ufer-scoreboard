@@ -970,5 +970,29 @@ do $$ begin
   assert (welcome_today((select token from welcome_screens limit 1)))->>'sold_per_day' = '6', 'Terminal bekommt Tageszahl';
 end $$;
 
+-- Laufband: nur Marke + Modell, nie Kundennamen
+do $$ begin
+  assert welcome_vehicle_label('BMW 530i / Mikic / FIN: J45200 /#148/ DS') = 'BMW 5er', 'BMW 5er';
+  assert welcome_vehicle_label('Uwe Hans Koch / VW Touran / VIN:034556 / #965 / SW/SW') = 'VW Touran', 'Name vorne';
+  assert welcome_vehicle_label('MB C180 AMG / Altuntas / FIN: 106343 / #280/ DS') = 'Mercedes-Benz C-Klasse', 'Mercedes Klasse';
+  assert welcome_vehicle_label('Mercedes-Benz C400 Coupe / David Koschnick / FIN: 583229') = 'Mercedes-Benz C-Klasse', 'C400';
+  assert welcome_vehicle_label('MB Vito / Thaddäus Borde / FIN: 726741') = 'Mercedes-Benz Vito', 'Vito';
+  assert welcome_vehicle_label('Seat Cupra Ateca / Arda / FIN: 564275 / #161') = 'Cupra Ateca', 'Cupra';
+  assert welcome_vehicle_label('Audi SQ7 / Heiko Schröder / FIN: 014438') = 'Audi SQ7', 'Audi';
+  assert welcome_vehicle_label('BMW X4 / Alibabic - Baral / FIN: B34465') = 'BMW X4', 'X4';
+  assert welcome_vehicle_label('Hyundai Tucson / Rajmond Paruca / VIN: 048266') = 'Hyundai Tucson', 'Hyundai';
+  assert welcome_vehicle_label('Max Mustermann / FIN: 123456 / #1') is null, 'ohne Marke nichts';
+  assert welcome_vehicle_label(null) is null, 'leer';
+  assert welcome_vehicle_label('Audi A 4 / Scheibenstock / FIN: 037303') = 'Audi A4', 'A 4';
+  assert welcome_vehicle_label('KIA CEED /Striegel / FIN: 089103') = 'Kia Ceed', 'Großbuchstaben';
+  assert welcome_vehicle_label('Mercedes Benz C300 / Kilic / #871') = 'Mercedes-Benz C-Klasse', 'Mercedes Benz';
+  assert welcome_vehicle_label('Golf 7 Variant / Raphael Kautt / FIN: 570793') is null, 'ohne Marke';
+end $$;
+insert into welcome_reviews (author, body) values ('Max Mustermann', 'Top Beratung!');
+do $$ declare w jsonb := welcome_today((select token from welcome_screens limit 1)); begin
+  assert w->'reviews'->0->>'author' = 'Max M.', 'Bewertung mit gekürztem Namen';
+  assert w ? 'just_sold', 'Gerade verkauft vorhanden';
+end $$;
+
 select 'ALLE SQL-TESTS OK' as result;
 

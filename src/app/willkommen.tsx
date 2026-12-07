@@ -28,6 +28,28 @@ const TICKER = [
   'Wir nehmen Ihr Fahrzeug gerne in Zahlung',
 ];
 
+type TickerItem = { kind: 'welcome' | 'sold' | 'review'; text: string; author?: string };
+
+/**
+ * Laufband (Dennis 07.12.): Begrüßung, „Gerade verkauft“ (nur Marke + Modell, kommt so schon vom Server) und
+ * 5-Sterne-Bewertungen im Wechsel.
+ */
+function buildTicker(data: Welcome | null): TickerItem[] {
+  const welcome: TickerItem[] = TICKER.map((text) => ({ kind: 'welcome', text }));
+  const seen = new Set<string>();
+  const cars = (data?.just_sold ?? []).filter((c) => (seen.has(c) ? false : (seen.add(c), true))).slice(0, 10);
+  const sold: TickerItem | null = cars.length ? { kind: 'sold', text: cars.join('  ·  ') } : null;
+  const reviews: TickerItem[] = (data?.reviews ?? []).slice(0, 12).map((r) => ({ kind: 'review', text: r.text, author: r.author }));
+  const out: TickerItem[] = [];
+  const rounds = Math.max(welcome.length, reviews.length);
+  for (let i = 0; i < rounds; i++) {
+    if (i < welcome.length) out.push(welcome[i]);
+    if (sold && i % 2 === 0) out.push(sold);
+    if (i < reviews.length) out.push(reviews[i]);
+  }
+  return out;
+}
+
 /** Den Link-Schlüssel merken, damit der Bildschirm auch nach einem Neustart ohne ?k= weiterläuft. */
 function useToken(): string | null {
   const { k } = useLocalSearchParams<{ k?: string }>();
@@ -136,6 +158,9 @@ export default function Willkommen() {
   // Immer „Herzlich willkommen.“ (Dennis 05.12.: schöner als Guten Morgen/Abend).
   const [hello1, hello2] = ['Herzlich', 'willkommen'];
   // Verknappung (Dennis 07.12.): „Heute bereits X Fahrzeuge verkauft“, Zahl stellt Dennis unter Admin > Vorschau ein.
+  const ticker = useMemo(() => buildTicker(data), [data]);
+  // Gleiches Tempo, egal wie lang das Laufband ist (ca. 6 Zeichen pro Sekunde).
+  const tickerSeconds = Math.max(60, Math.round(ticker.reduce((n, t) => n + t.text.length + (t.author?.length ?? 0) + 20, 0) / 6));
   const sold = data ? soldToday(data.sold_per_day ?? 0, data.sold_ramp ?? true, now) : null;
 
   return (
@@ -235,10 +260,26 @@ export default function Willkommen() {
           <Text style={[styles.tickerBadgeText, { fontSize: 13 * s, letterSpacing: 1.5 * s }]}>☕ WILLKOMMEN</Text>
         </View>
         <View style={styles.tickerTrack}>
-          <View style={styles.tickerMove} {...web('wl-marquee')}>
+          <View style={[styles.tickerMove, { animationDuration: `${tickerSeconds}s` } as object]} {...web('wl-marquee')}>
             {[0, 1].map((k) => (
               <Text key={k} style={[styles.tickerText, { fontSize: 17 * s, paddingRight: 40 * s }]} numberOfLines={1}>
-                {TICKER.map((t) => `${t}     ◆     `).join('')}
+                {ticker.map((t, n) => (
+                  <Text key={n}>
+                    {t.kind === 'sold' ? (
+                      <>
+                        <Text style={styles.tickerHot}>🔥 GERADE VERKAUFT: </Text>
+                        {t.text}
+                      </>
+                    ) : t.kind === 'review' ? (
+                      <>
+                        <Text style={styles.tickerStars}>★★★★★ </Text>„{t.text}“<Text style={styles.tickerAuthor}> – {t.author}</Text>
+                      </>
+                    ) : (
+                      t.text
+                    )}
+                    <Text style={styles.tickerSep}>{'     ◆     '}</Text>
+                  </Text>
+                ))}
               </Text>
             ))}
           </View>
@@ -448,5 +489,9 @@ const styles = StyleSheet.create({
   tickerBadgeText: { color: '#fff', fontWeight: '900' },
   tickerTrack: { flex: 1, overflow: 'hidden', height: '100%', justifyContent: 'center' },
   tickerMove: { flexDirection: 'row' },
+  tickerHot: { color: '#ff6b74', fontWeight: '900' },
+  tickerStars: { color: GOLD, fontWeight: '900' },
+  tickerAuthor: { color: 'rgba(255,255,255,0.55)', fontWeight: '700' },
+  tickerSep: { color: RED },
   tickerText: { color: 'rgba(255,255,255,0.85)', fontWeight: '600' },
 });

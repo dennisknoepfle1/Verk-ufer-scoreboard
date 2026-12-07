@@ -11,7 +11,8 @@ export type WelcomeItem = {
   vehicle: string | null;
   arrived: boolean;
 };
-export type Welcome = { name: string; name_mode: 'voll' | 'kurz' | 'keine'; sold_per_day?: number; sold_ramp?: boolean; items: WelcomeItem[] };
+export type Welcome = { name: string; name_mode: 'voll' | 'kurz' | 'keine'; sold_per_day?: number; sold_ramp?: boolean; just_sold?: string[]; reviews?: { author: string; text: string }[]; items: WelcomeItem[] };
+export type WelcomeReview = { id: number; author: string; body: string; active: boolean };
 export type WelcomeScreen = { id: number; name: string; token: string; name_mode: Welcome['name_mode']; last_seen_at: string | null; sold_per_day: number; sold_ramp: boolean };
 
 export const NAME_MODES: { key: Welcome['name_mode']; label: string }[] = [
@@ -40,6 +41,23 @@ export async function setWelcome(id: number, nameMode: Welcome['name_mode'] | nu
 /** „Heute bereits X verkauft“: Tageszahl (0 = aus) und ob sie über den Tag steigt. */
 export async function setWelcomeSold(id: number, perDay: number, ramp: boolean) {
   const { error } = await supabase.rpc('welcome_set_sold', { p_id: id, p_sold_per_day: perDay, p_sold_ramp: ramp });
+  return error;
+}
+
+/** 5-Sterne-Bewertungen fürs Laufband (nur Admin, Tabelle welcome_reviews). */
+export async function fetchReviews(): Promise<WelcomeReview[]> {
+  const { data, error } = await supabase.from('welcome_reviews').select('id, author, body, active').order('id', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as WelcomeReview[];
+}
+
+export async function addReview(author: string, body: string) {
+  const { error } = await supabase.from('welcome_reviews').insert({ author: author.trim(), body: body.trim() });
+  return error;
+}
+
+export async function deleteReview(id: number) {
+  const { error } = await supabase.from('welcome_reviews').delete().eq('id', id);
   return error;
 }
 

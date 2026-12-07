@@ -5,7 +5,7 @@ import { Choice, YesNo } from '@/components/calendar/Inputs';
 import { Button, Card, colors, Field, H2, Muted } from '@/components/ui';
 import { whenLabel } from '@/lib/calendar';
 import { useLive } from '@/lib/data';
-import { fetchWelcomeScreens, NAME_MODES, setWelcome, setWelcomeSold } from '@/lib/welcome';
+import { addReview, deleteReview, fetchReviews, fetchWelcomeScreens, NAME_MODES, setWelcome, setWelcomeSold } from '@/lib/welcome';
 
 const origin = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://verkaeufer-scoreboard.expo.app');
 
@@ -98,7 +98,65 @@ export function WelcomeAdmin() {
   );
 }
 
+/** Admin: 5-Sterne-Bewertungen, die im Laufband des Willkommensbildschirms durchlaufen (Dennis 07.12.). */
+export function WelcomeReviews() {
+  const { data, reload } = useLive(() => fetchReviews(), []);
+  const [author, setAuthor] = useState('');
+  const [body, setBody] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const ok = author.trim().length > 0 && body.trim().length >= 3;
+
+  return (
+    <Card>
+      <H2>⭐ Bewertungen im Laufband</H2>
+      <Muted>
+        Nur 5-Sterne-Bewertungen eintragen (z. B. von Google). Am Bildschirm läuft der Name gekürzt durch („Max M.“), dazu „Gerade verkauft“ mit
+        Marke und Modell aus Asana (nie Kundennamen).
+      </Muted>
+      <Field label="Name des Kunden" value={author} onChangeText={setAuthor} placeholder="Max Mustermann" maxLength={80} />
+      <Field label="Bewertung (5 Sterne)" value={body} onChangeText={setBody} placeholder="Super Beratung, faire Preise …" multiline maxLength={400} style={{ minHeight: 70 }} />
+      <Button
+        small
+        title="★★★★★ Bewertung hinzufügen"
+        disabled={!ok}
+        onPress={async () => {
+          const e = await addReview(author, body);
+          setMsg(e ? 'Speichern hat nicht geklappt.' : 'Hinzugefügt. Läuft innerhalb von 30 Sekunden am Bildschirm.');
+          if (!e) {
+            setAuthor('');
+            setBody('');
+          }
+          reload();
+        }}
+      />
+      {msg && <Text style={styles.msg}>{msg}</Text>}
+      {(data ?? []).map((r) => (
+        <View key={r.id} style={styles.review}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.stars}>★★★★★ <Text style={styles.reviewAuthor}>{r.author}</Text></Text>
+            <Text style={styles.reviewBody}>„{r.body}“</Text>
+          </View>
+          <Button
+            small
+            variant="ghost"
+            title="Entfernen"
+            onPress={async () => {
+              await deleteReview(r.id);
+              reload();
+            }}
+          />
+        </View>
+      ))}
+      {data && data.length === 0 && <Muted>Noch keine Bewertungen eingetragen.</Muted>}
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
+  review: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.line },
+  stars: { color: '#e9b949', fontWeight: '900' },
+  reviewAuthor: { color: colors.fg, fontWeight: '800' },
+  reviewBody: { color: colors.fg },
   url: { fontFamily: Platform.OS === 'web' ? 'monospace' : undefined, fontSize: 12, color: colors.fg, backgroundColor: colors.bg, padding: 8, borderRadius: 8 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   msg: { color: colors.good, fontWeight: '700' },
