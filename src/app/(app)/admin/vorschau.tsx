@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/calendar/AppointmentRow';
 import { Button, Card, colors, H1, H2, Muted, Screen } from '@/components/ui';
-import { WelcomeAdmin } from '@/components/WelcomeAdmin';
+import { WelcomeAdmin, WelcomeReviews } from '@/components/WelcomeAdmin';
 import { useAuth, type ViewAs } from '@/lib/auth';
 import { fetchPeople } from '@/lib/calendar-data';
 import { useLive } from '@/lib/data';
@@ -67,6 +67,7 @@ export default function Vorschau() {
         <Button small title="Ansehen" onPress={() => start({ role: 'reception' }, '/empfang')} />
       </Card>
       <WelcomeAdmin />
+      <WelcomeReviews />
     </Screen>
   );
 }
