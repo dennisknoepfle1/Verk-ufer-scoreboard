@@ -958,4 +958,11 @@ update welcome_screens set name_mode = 'kurz';
 do $$ begin
   assert not (welcome_today((select token from welcome_screens limit 1))::text like '%Weber%'), 'kurz: kein voller Name';
 end $$;
+-- Hygiene: interne Funktionen nicht für anon aufrufbar
+do $$ begin
+  if has_function_privilege('anon', 'public.appointments_guard_reception()', 'execute') then raise exception 'guard_reception für anon offen'; end if;
+  if has_function_privilege('anon', 'public.package_tier_pct(integer)', 'execute') then raise exception 'package_tier_pct für anon offen'; end if;
+end $$;
+
 select 'ALLE SQL-TESTS OK' as result;
+
