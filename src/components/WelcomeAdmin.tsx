@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
-import { Choice } from '@/components/calendar/Inputs';
-import { Button, Card, colors, H2, Muted } from '@/components/ui';
+import { Choice, YesNo } from '@/components/calendar/Inputs';
+import { Button, Card, colors, Field, H2, Muted } from '@/components/ui';
 import { whenLabel } from '@/lib/calendar';
 import { useLive } from '@/lib/data';
-import { fetchWelcomeScreens, NAME_MODES, setWelcome } from '@/lib/welcome';
+import { fetchWelcomeScreens, NAME_MODES, setWelcome, setWelcomeSold } from '@/lib/welcome';
 
 const origin = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://verkaeufer-scoreboard.expo.app');
 
@@ -14,8 +14,17 @@ export function WelcomeAdmin() {
   const { data, reload } = useLive(() => fetchWelcomeScreens(), []);
   const [msg, setMsg] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [sold, setSold] = useState<string | null>(null);
   const w = data?.[0];
   if (!w) return null;
+  const soldText = sold ?? String(w.sold_per_day || '');
+
+  async function saveSold(perDay: number, ramp: boolean) {
+    const e = await setWelcomeSold(w!.id, perDay, ramp);
+    setMsg(e ? 'Speichern hat nicht geklappt.' : 'Gespeichert. Der Bildschirm zeigt es innerhalb von 30 Sekunden.');
+    setSold(null);
+    reload();
+  }
   const url = `${origin()}/willkommen?k=${w.token}`;
 
   async function copy() {
@@ -51,6 +60,23 @@ export function WelcomeAdmin() {
           reload();
         }}
       />
+      <Field
+        label="🔥 „Heute bereits verkauft“ – Fahrzeuge pro Tag"
+        hint="Leer oder 0 = ausgeblendet. Die Zahl stellst du ein, weil die App nicht alle Kaufverträge sieht (z. B. Export)."
+        keyboardType="number-pad"
+        value={soldText}
+        onChangeText={(t) => setSold(t.replace(/[^0-9]/g, '').slice(0, 2))}
+        onSubmitEditing={() => sold !== null && saveSold(Number(sold) || 0, w.sold_ramp)}
+      />
+      {sold !== null && <Button small title="Zahl speichern" onPress={() => saveSold(Number(sold) || 0, w.sold_ramp)} />}
+      {w.sold_per_day > 0 && (
+        <YesNo
+          label="Zahl steigt über den Tag"
+          hint={`Ja: ab 9 Uhr bei 1, um 17 Uhr bei ${w.sold_per_day} (sonntags aus). Nein: ganztägig ${w.sold_per_day}.`}
+          value={w.sold_ramp}
+          onChange={(v) => saveSold(w.sold_per_day, v)}
+        />
+      )}
       <Muted>{w.last_seen_at ? `Bildschirm zuletzt online: ${whenLabel(w.last_seen_at)} Uhr` : 'Der Bildschirm war noch nicht online.'}</Muted>
       {confirm ? (
         <Button

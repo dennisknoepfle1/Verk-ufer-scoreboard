@@ -4,7 +4,7 @@ import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 're
 
 import { Avatar } from '@/components/calendar/AppointmentRow';
 import { useAutoUpdate } from '@/lib/auto-update';
-import { berlin, fetchWelcome, type Welcome, type WelcomeItem } from '@/lib/welcome';
+import { berlin, fetchWelcome, soldToday, type Welcome, type WelcomeItem } from '@/lib/welcome';
 
 const logo = require('../../assets/brand/logo.png');
 const KEY = 'welcome-token';
@@ -135,6 +135,8 @@ export default function Willkommen() {
   const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;
   // Immer „Herzlich willkommen.“ (Dennis 05.12.: schöner als Guten Morgen/Abend).
   const [hello1, hello2] = ['Herzlich', 'willkommen'];
+  // Verknappung (Dennis 07.12.): „Heute bereits X Fahrzeuge verkauft“, Zahl stellt Dennis unter Admin > Vorschau ein.
+  const sold = data ? soldToday(data.sold_per_day ?? 0, data.sold_ramp ?? true, now) : null;
 
   return (
     <View style={styles.root} {...web('wl-root')}>
@@ -184,6 +186,8 @@ export default function Willkommen() {
           </Text>
           <Text style={[styles.sub, { fontSize: 17 * s, lineHeight: 25 * s, marginTop: 8 * s }]}>Schön, dass Sie da sind. Ihr persönlicher Ansprechpartner ist gleich für Sie da.</Text>
         </View>
+
+        {sold !== null && <SoldBanner n={sold} s={s} />}
 
         {failed === 'link' && (
           <Glass s={s}>
@@ -348,6 +352,22 @@ function Row({ i, s, now, n }: { i: WelcomeItem; s: number; now: Date; n: number
   );
 }
 
+/** „Heute bereits X Fahrzeuge verkauft“: großer roter Zähler mit LIVE-Punkt. */
+function SoldBanner({ n, s }: { n: number; s: number }) {
+  return (
+    <View style={[styles.sold, { borderRadius: 24 * s, paddingVertical: 16 * s, paddingHorizontal: 22 * s, gap: 18 * s }]} {...web('wl-sold')}>
+      <Text style={[styles.soldNum, { fontSize: 64 * s, lineHeight: 68 * s }]}>{n}</Text>
+      <View style={{ flex: 1, gap: 4 * s }}>
+        <View style={[styles.sellerRow, { gap: 8 * s }]}>
+          <View style={[styles.liveDot, { width: 9 * s, height: 9 * s, borderRadius: 5 * s }]} {...web('wl-pulse')} />
+          <Text style={[styles.cardKicker, { fontSize: 12 * s, letterSpacing: 3 * s }]}>🔥 HEUTE BEREITS</Text>
+        </View>
+        <Text style={[styles.soldText, { fontSize: 22 * s, lineHeight: 27 * s }]}>{n === 1 ? 'Fahrzeug verkauft' : 'Fahrzeuge verkauft'}</Text>
+      </View>
+    </View>
+  );
+}
+
 function Section({ s, title, gold }: { s: number; title: string; gold?: boolean }) {
   return (
     <View style={[styles.section, { gap: 14 * s, marginTop: 6 * s }]}>
@@ -418,6 +438,10 @@ const styles = StyleSheet.create({
   soon: { borderWidth: 1, borderColor: 'rgba(255,107,116,0.7)' },
   soonText: { color: '#ff8a91', fontWeight: '800' },
   glass: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  sold: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(227,6,20,0.12)', borderWidth: 1, borderColor: 'rgba(227,6,20,0.45)' },
+  soldNum: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: -2, minWidth: 60 },
+  soldText: { color: '#fff', fontWeight: '800' },
+  liveDot: { backgroundColor: RED },
   offline: { color: 'rgba(255,255,255,0.4)', textAlign: 'center' },
   ticker: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', backgroundColor: '#0b0c0f', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   tickerBadge: { height: '100%', justifyContent: 'center', backgroundColor: RED, zIndex: 2 },

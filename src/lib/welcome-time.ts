@@ -22,3 +22,19 @@ export function greeting(d: Date): string {
   if (h < 18) return 'Herzlich willkommen';
   return 'Guten Abend';
 }
+
+/**
+ * „Heute bereits X Fahrzeuge verkauft“ (Dennis 07.12.): Die Tageszahl stellt Dennis ein, weil die App nicht alle
+ * Kaufverträge sieht. Mit ramp steigt sie von 9 bis 17 Uhr (deutsche Zeit) gleichmäßig bis zum eingestellten Wert,
+ * damit sie morgens nicht schon voll dasteht. Vor 9 Uhr, sonntags oder bei 0 wird nichts angezeigt (null).
+ */
+export function soldToday(perDay: number, ramp: boolean, d: Date): number | null {
+  if (!perDay || perDay <= 0) return null;
+  if (!ramp) return perDay;
+  const b = berlin(d);
+  if (b.dow === 0) return null;
+  const mins = b.h * 60 + b.m;
+  if (mins < 9 * 60) return null;
+  const share = Math.min(1, (mins - 9 * 60) / (8 * 60));
+  return Math.max(1, Math.ceil(perDay * share));
+}
