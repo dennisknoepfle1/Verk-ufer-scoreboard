@@ -7,7 +7,7 @@ import { Avatar } from '@/components/calendar/AppointmentRow';
 import { Logo, ui } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { canSeeAll, isoDate, needsPrep, rangeOf, timeLabel, type Appointment, type Role } from '@/lib/calendar';
-import { fetchAppointments, fetchPeople, markArrived } from '@/lib/calendar-data';
+import { fetchAppointments, fetchPeople, markArrived, markTaken } from '@/lib/calendar-data';
 import { useLive } from '@/lib/data';
 
 const minsSince = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
@@ -49,6 +49,14 @@ export default function Empfang() {
   async function arrive(a: Appointment) {
     setBusyId(a.id);
     await markArrived(a.id);
+    setBusyId(null);
+    reload();
+  }
+
+  // Empfang meldet: Kunde ist jetzt beim Verkäufer (stoppt die Wartezeit-Uhr, Dennis 07.12.).
+  async function take(a: Appointment) {
+    setBusyId(a.id);
+    await markTaken(a.id);
     setBusyId(null);
     reload();
   }
@@ -95,7 +103,7 @@ export default function Empfang() {
                 </Text>
                 {c.items.length === 0 && <Text style={styles.empty}>{c.key === 'coming' ? 'Keine weiteren Kunden erwartet.' : '–'}</Text>}
                 {c.items.map((a) => (
-                  <Visit key={a.id} a={a} now={now} seller={names[a.seller_id] ?? '–'} busy={busyId === a.id} onArrive={() => arrive(a)} compact={c.key === 'done'} />
+                  <Visit key={a.id} a={a} now={now} seller={names[a.seller_id] ?? '–'} busy={busyId === a.id} onArrive={() => arrive(a)} onTake={() => take(a)} compact={c.key === 'done'} />
                 ))}
               </View>
             ))}
@@ -106,7 +114,7 @@ export default function Empfang() {
   );
 }
 
-function Visit({ a, now, seller, busy, onArrive, compact }: { a: Appointment; now: number; seller: string; busy: boolean; onArrive: () => void; compact?: boolean }) {
+function Visit({ a, now, seller, busy, onArrive, onTake, compact }: { a: Appointment; now: number; seller: string; busy: boolean; onArrive: () => void; onTake: () => void; compact?: boolean }) {
   const delivery = a.kind === 'auslieferung';
   const wait = a.arrived_at && !a.taken_at ? minsSince(a.arrived_at, now) : null;
   const late = !a.arrived_at && new Date(a.starts_at).getTime() < now;
@@ -144,6 +152,11 @@ function Visit({ a, now, seller, busy, onArrive, compact }: { a: Appointment; no
         <View style={[styles.timer, { backgroundColor: tone === 'red' ? '#f0232f' : tone === 'orange' ? '#d9480f' : '#1f7a4d' }]} {...ui(tone === 'red' ? 'pb-live' : 'chip')}>
           <Text style={styles.timerText}>⏱️ wartet {wait} Min.</Text>
         </View>
+      )}
+      {wait != null && !a.outcome && (
+        <Pressable accessibilityRole="button" disabled={busy} onPress={onTake} style={({ pressed }) => [styles.take, (pressed || busy) && { opacity: 0.7 }]}>
+          <Text style={styles.arriveText}>{busy ? '…' : `🤝 Ist bei ${seller.split(' ')[0]}`}</Text>
+        </Pressable>
       )}
       {a.taken_at && !a.outcome && <Text style={styles.taken}>✓ bei {seller.split(' ')[0]} seit {timeLabel(a.taken_at)}</Text>}
       {a.outcome && <Text style={styles.taken}>{a.outcome === 'abgeschlossen' ? '🏆 Abgeschlossen' : a.outcome === 'nicht_erschienen' ? 'Nicht gekommen' : 'Nicht abgeschlossen'}</Text>}
@@ -202,5 +215,6 @@ const styles = StyleSheet.create({
   timerText: { color: '#fff', fontWeight: '900', fontSize: 18 },
   taken: { color: '#5cc98f', fontWeight: '800' },
   arrive: { backgroundColor: '#e30614', borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
+  take: { backgroundColor: '#1f7a4d', borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
   arriveText: { color: '#fff', fontWeight: '900', fontSize: 18, letterSpacing: 0.4 },
 });

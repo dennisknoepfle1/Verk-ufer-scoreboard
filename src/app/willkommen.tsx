@@ -122,10 +122,10 @@ export default function Willkommen() {
   const [natural, setNatural] = useState(0);
   const fit = avail > 0 && natural > avail ? avail / natural : 1;
 
-  // Vergangene Termine verschwinden 15 Minuten nach Beginn (Dennis 05.12.).
-  const items = (data?.items ?? []).filter((i) => new Date(i.starts_at).getTime() > now.getTime() - 15 * 60_000);
-  // „Als Nächstes“: der nächste Gast, der noch nicht im Haus ist (bis 15 Minuten nach Terminbeginn).
-  const next = items.find((i) => !i.arrived && new Date(i.starts_at).getTime() > now.getTime() - 15 * 60_000);
+  // Termine bleiben 30 Minuten nach Beginn stehen, für Kunden, die zu spät kommen (Dennis 07.12.).
+  const items = (data?.items ?? []).filter((i) => new Date(i.starts_at).getTime() > now.getTime() - 30 * 60_000);
+  // „Als Nächstes“ springt zur Startzeit auf den nächsten Termin (Dennis 07.12.); begonnene bleiben unten in der Liste.
+  const next = items.find((i) => !i.arrived && new Date(i.starts_at).getTime() > now.getTime());
   const rest = items.filter((i) => i !== next);
   const deliveries = rest.filter((i) => i.kind === 'auslieferung');
   const sales = rest.filter((i) => i.kind === 'verkauf');
