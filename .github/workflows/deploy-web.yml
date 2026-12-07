@@ -43,6 +43,8 @@ jobs:
           mkdir -p /tmp/live-check && cd /tmp/live-check && npm init -y >/dev/null && npm i playwright@1.56.1 >/dev/null
           npx playwright install --with-deps chromium >/dev/null
           cp "$GITHUB_WORKSPACE/scripts/live-check.mjs" .
+      - name: Kunden-Buchungsseite trägt den Prusseit-Namen
+        run: curl -s "$PREVIEW_URL/termin?v=0" | grep -q 'Terminbuchung · Autowelt Prusseit' && echo "ok" || echo "::warning::/termin zeigt noch den Scoreboard-Titel"
       - name: Vorschau wie ein Besucher testen
         run: set -a && . ./.env.production && set +a && node /tmp/live-check/live-check.mjs "$PREVIEW_URL"
       - name: Live schalten
