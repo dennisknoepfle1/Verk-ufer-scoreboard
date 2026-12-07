@@ -11,8 +11,8 @@ export type WelcomeItem = {
   vehicle: string | null;
   arrived: boolean;
 };
-export type Welcome = { name: string; name_mode: 'voll' | 'kurz' | 'keine'; items: WelcomeItem[] };
-export type WelcomeScreen = { id: number; name: string; token: string; name_mode: Welcome['name_mode']; last_seen_at: string | null };
+export type Welcome = { name: string; name_mode: 'voll' | 'kurz' | 'keine'; sold_per_day?: number; sold_ramp?: boolean; items: WelcomeItem[] };
+export type WelcomeScreen = { id: number; name: string; token: string; name_mode: Welcome['name_mode']; last_seen_at: string | null; sold_per_day: number; sold_ramp: boolean };
 
 export const NAME_MODES: { key: Welcome['name_mode']; label: string }[] = [
   { key: 'voll', label: 'Familie Müller (voll)' },
@@ -37,4 +37,10 @@ export async function setWelcome(id: number, nameMode: Welcome['name_mode'] | nu
   return error;
 }
 
-export { berlin, greeting, type BerlinTime } from './welcome-time';
+/** „Heute bereits X verkauft“: Tageszahl (0 = aus) und ob sie über den Tag steigt. */
+export async function setWelcomeSold(id: number, perDay: number, ramp: boolean) {
+  const { error } = await supabase.rpc('welcome_set_sold', { p_id: id, p_sold_per_day: perDay, p_sold_ramp: ramp });
+  return error;
+}
+
+export { berlin, greeting, soldToday, type BerlinTime } from './welcome-time';

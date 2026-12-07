@@ -964,5 +964,11 @@ do $$ begin
   if has_function_privilege('anon', 'public.package_tier_pct(integer)', 'execute') then raise exception 'package_tier_pct für anon offen'; end if;
 end $$;
 
+-- Verknappung: Zahl kommt aufs Terminal
+update welcome_screens set sold_per_day = 6;
+do $$ begin
+  assert (welcome_today((select token from welcome_screens limit 1)))->>'sold_per_day' = '6', 'Terminal bekommt Tageszahl';
+end $$;
+
 select 'ALLE SQL-TESTS OK' as result;
 

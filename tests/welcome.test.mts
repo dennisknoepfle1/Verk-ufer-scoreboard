@@ -14,3 +14,16 @@ test('Willkommensbildschirm: immer deutsche Zeit', () => {
   assert.equal(greeting(new Date('2026-12-05T12:00:00Z')), 'Herzlich willkommen');
   assert.equal(greeting(new Date('2026-12-05T18:00:00Z')), 'Guten Abend');
 });
+
+test('soldToday: fest, steigend, aus', async () => {
+  const { soldToday } = await import('../src/lib/welcome-time.ts');
+  const at = (iso: string) => new Date(iso);
+  assert.equal(soldToday(0, true, at('2026-12-07T12:00:00+01:00')), null);
+  assert.equal(soldToday(6, false, at('2026-12-07T07:00:00+01:00')), 6);
+  assert.equal(soldToday(6, true, at('2026-12-07T08:59:00+01:00')), null);
+  assert.equal(soldToday(6, true, at('2026-12-07T09:00:00+01:00')), 1);
+  assert.equal(soldToday(6, true, at('2026-12-07T13:00:00+01:00')), 3);
+  assert.equal(soldToday(6, true, at('2026-12-07T17:00:00+01:00')), 6);
+  assert.equal(soldToday(6, true, at('2026-12-07T19:30:00+01:00')), 6);
+  assert.equal(soldToday(6, true, at('2026-12-06T12:00:00+01:00')), null);
+});
