@@ -140,8 +140,8 @@ export default function Termin() {
   const reminders = data.reminders;
   const presets = reminderPresets(a.starts_at);
   const waiting = a.arrived_at && !a.taken_at && !a.outcome ? mins(a.arrived_at, now) : null;
-  const vehicleText = `#${a.stock_no}${a.vehicle_label ? ` ${a.vehicle_label}` : ''}`;
-  const newAppointmentLink = `/kalender/neu?art=verkauf&kunde=${encodeURIComponent(a.customer_name)}&nr=${a.stock_no}`;
+  const vehicleText = `${a.stock_no ? `#${a.stock_no}` : 'Laufkunde'}${a.vehicle_label ? ` ${a.vehicle_label}` : ''}`;
+  const newAppointmentLink = `/kalender/neu?art=verkauf&kunde=${encodeURIComponent(a.customer_name)}&nr=${a.stock_no ?? ''}`;
 
   return (
     <Screen>
@@ -294,6 +294,8 @@ export default function Termin() {
 
       <Card>
         <H2>Details</H2>
+        {a.walk_in && <Row k="Laufkunde" v="ohne Termin, vom Empfang erfasst" />}
+        {a.customer_phone ? <Row k="Telefon" v={a.customer_phone} /> : null}
         {sale && (
           <>
             <Row k="Vorqualifiziert" v={yn(a.prequalified)} />

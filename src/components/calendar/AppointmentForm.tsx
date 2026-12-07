@@ -113,6 +113,7 @@ export function AppointmentForm({
       </View>
 
       <Field label="Name des Kunden" placeholder="Vor- und Nachname" value={d.customer_name} onChangeText={(v) => set('customer_name', v)} autoCapitalize="words" />
+      <Field label="Telefonnummer (optional)" placeholder="Für Rückfragen, z. B. wenn der Kunde zu spät ist" value={d.phone} onChangeText={(v) => set('phone', v)} keyboardType="phone-pad" />
 
       <View style={{ gap: 4 }}>
         <Field label="Fahrzeug (Bestandsnummer)" placeholder="#164" value={d.stock} onChangeText={(v) => set('stock', v)} keyboardType="numbers-and-punctuation" />
