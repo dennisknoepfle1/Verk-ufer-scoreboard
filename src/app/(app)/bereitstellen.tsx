@@ -11,7 +11,7 @@ import { fetchPrepTasks, savePrep, type PrepTask } from '@/lib/calendar-data';
 import { useLive } from '@/lib/data';
 
 /**
- * Bereitstellung (z. B. Azubi): nur die delegierten Aufträge „Fahrzeug bereitstellen“.
+ * Bereitstellung (z. B. Azubi): alle Auslieferungen (Dennis 07.12.) und delegierte Aufträge „Fahrzeug bereitstellen“.
  * Zeit, Bestandsnummer, Fahrzeug, Verkäufer. Keine Kundendaten. Abhaken: Bremsen freibremsen + waschen.
  * Admin und Dispo sehen hier alle delegierten Aufträge.
  */
@@ -60,14 +60,14 @@ export default function Bereitstellen() {
       <CalendarTopBar back={all} />
       <View style={styles.hero} {...ui('hero')}>
         <View {...ui('hero-orb')} />
-        <Text style={styles.heroLabel}>🧽 Fahrzeuge bereitstellen{all ? ' · alle delegierten' : ''}</Text>
+        <Text style={styles.heroLabel}>🧽 Fahrzeuge bereitstellen{all ? ' · Auslieferungen + delegierte' : ''}</Text>
         <Text style={styles.heroBig}>
           {open.length}
           <Text style={styles.heroUnit}> {open.length === 1 ? 'Fahrzeug offen' : 'Fahrzeuge offen'}</Text>
         </Text>
         <Text style={styles.heroNext}>
           {nextUp
-            ? `Als Nächstes: #${nextUp.stock_no}${nextUp.vehicle_label ? ` ${nextUp.vehicle_label}` : ''} bis ${dayLabel(isoDate(new Date(nextUp.starts_at)), today)} ${timeLabel(nextUp.starts_at)} Uhr`
+            ? `Als Nächstes: ${nextUp.stock_no ? `#${nextUp.stock_no}` : 'Fahrzeug'}${nextUp.vehicle_label ? ` ${nextUp.vehicle_label}` : ''} bis ${dayLabel(isoDate(new Date(nextUp.starts_at)), today)} ${timeLabel(nextUp.starts_at)} Uhr`
             : 'Alles erledigt. Stark! 💪'}
         </Text>
       </View>
@@ -116,7 +116,7 @@ function Task({ t, all, busy, onToggle }: { t: PrepTask; all: boolean; busy: boo
           <Text style={styles.timeSub}>{t.kind === 'auslieferung' ? '🚚 Auslieferung' : '🤝 Termin'}</Text>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={styles.stock}>#{t.stock_no}</Text>
+          <Text style={styles.stock}>{t.stock_no ? `#${t.stock_no}` : 'Bestandsnr. folgt'}</Text>
           <Text style={styles.vehicle} numberOfLines={1}>
             {t.vehicle_label || 'Fahrzeug'}
           </Text>

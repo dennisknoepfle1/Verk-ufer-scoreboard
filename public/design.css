@@ -509,3 +509,25 @@
 @media (prefers-reduced-motion: reduce) {
   #root *, #root *::before, #root *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Buchungsseite für Kunden (/termin, Dennis 07.12.) ----------
+   Gleicher Look wie der Willkommensbildschirm. Licht nur als feste Verläufe (kein blur, kein backdrop-filter). */
+#root [data-ui~='bk-root'] {
+  background:
+    radial-gradient(600px 520px at 100% -8%, rgba(227, 6, 20, 0.34), transparent 70%),
+    radial-gradient(560px 560px at -20% 55%, rgba(120, 12, 30, 0.42), transparent 70%),
+    radial-gradient(520px 480px at 110% 105%, rgba(84, 89, 95, 0.4), transparent 70%),
+    #0b0c0f;
+}
+#root [data-ui~='bk-in'] { animation: bk-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes bk-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+#root [data-ui~='bk-feat'] { box-shadow: 0 18px 60px rgba(227, 6, 20, 0.28); }
+#root [data-ui~='bk-feat-gold'] { box-shadow: 0 18px 60px rgba(233, 185, 73, 0.22); }
+#root [data-ui~='bk-pick'] { transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease; cursor: pointer; }
+#root [data-ui~='bk-pick']:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.35) !important; }
+#root [data-ui~='bk-on'] { box-shadow: 0 10px 30px rgba(227, 6, 20, 0.45); transform: translateY(-2px); }
+#root [data-ui~='bk-cta'] { background-image: linear-gradient(135deg, #ff2a36, #e30614 55%, #a8000c); box-shadow: 0 14px 40px rgba(227, 6, 20, 0.45); transition: transform 0.15s ease; cursor: pointer; }
+#root [data-ui~='bk-cta']:hover { transform: translateY(-1px); }
+#root [data-ui~='bk-input']:focus { outline: none; border-color: #ff4b55 !important; box-shadow: 0 0 0 3px rgba(227, 6, 20, 0.25); }
+#root [data-ui~='bk-check'] { animation: bk-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both; box-shadow: 0 0 0 10px rgba(95, 209, 122, 0.08), 0 0 50px rgba(95, 209, 122, 0.35); }
+@keyframes bk-pop { from { transform: scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }

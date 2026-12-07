@@ -770,16 +770,17 @@ select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000006
 do $$ begin
   assert (select count(*) from appointments) = 0, 'Azubi sieht keine Termine';
   assert (select count(*) from appointment_reminders) = 0, 'Azubi sieht keine Erinnerungen';
-  assert (select count(*) from prep_tasks()) = 1, 'Azubi sieht seinen Auftrag';
-  assert (select stock_no || seller_name from prep_tasks()) = '77Jonas', 'Fahrzeug und Verkäufer';
+  assert (select count(*) from prep_tasks() where kind = 'verkauf') = 1, 'Azubi sieht seinen Auftrag';
+  assert (select count(*) from prep_tasks() where kind = 'verkauf' and stock_no <> '77') = 0, 'keine fremden Verkaufstermine';
+  assert (select stock_no || seller_name from prep_tasks() where kind = 'verkauf') = '77Jonas', 'Fahrzeug und Verkäufer';
   begin
     insert into sales (vehicle) values ('Azubi-Auto');
     assert false, 'Azubi trägt keine Verkäufe ein';
   exception when insufficient_privilege then null; end;
 end $$;
-select set_prep((select id from prep_tasks()), true, true);
+select set_prep((select id from prep_tasks() where kind = 'verkauf'), true, true);
 do $$ begin
-  assert (select prepared_at from prep_tasks()) is not null, 'Azubi hakt ab';
+  assert (select prepared_at from prep_tasks() where kind = 'verkauf') is not null, 'Azubi hakt ab';
 end $$;
 reset role;
 do $$ begin
@@ -993,6 +994,113 @@ do $$ declare w jsonb := welcome_today((select token from welcome_screens limit 
   assert w->'reviews'->0->>'author' = 'Max M.', 'Bewertung mit gekürztem Namen';
   assert w ? 'just_sold', 'Gerade verkauft vorhanden';
 end $$;
+
+-- ---------- Online-Buchung von Auslieferungen (07.12.) ----------
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false) is not null as login \gset
+set role authenticated;
+create temp table bk as select l.* from booking_links l limit 0;
+grant all on bk to anon, authenticated;
+do $$ begin
+  assert (select count(*) from booking_links_list()) >= 2, 'Dispo sieht feste Links je Verkäufer';
+end $$;
+reset role;
+insert into bk select l.* from booking_links l;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+set role authenticated;
+do $$ begin
+  perform booking_links_list();
+  assert false, 'Verkäufer sieht keine Links';
+exception when insufficient_privilege then null; end $$;
+reset role;
+-- Vorlauf: frühestens 5 Stunden nach dem Link, auch am selben Tag
+do $$
+declare first_ts timestamptz;
+begin
+  update calendar_settings set book_from = '00:00', book_to = '23:59', book_saturday = true, book_sat_to = '23:59', book_minutes = 60;
+  select min(x) into first_ts from booking_free_slots(now() + interval '5 hours') x;
+  assert first_ts >= now() + interval '5 hours' and first_ts < now() + interval '7 hours' or extract(dow from now() at time zone 'Europe/Berlin') in (0, 6), 'erste Zeit nach 5 Std.: ' || first_ts;
+  update calendar_settings set book_from = '09:00', book_to = '18:00', book_sat_to = '14:00';
+end $$;
+-- Verkaufstermine blockieren nicht, Auslieferungen schon (egal welcher Verkäufer)
+do $$
+declare slot timestamptz := (select min(x) from booking_free_slots(now() + interval '2 days') x);
+begin
+  insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, prequalified, partner_joins, trade_in, wanted_financing)
+    values ('verkauf', '00000000-0000-0000-0000-000000000002', slot, 'Herr Verkauf', '9', true, false, false, false);
+  assert exists (select 1 from booking_free_slots(now() + interval '2 days') x where x = slot), 'Verkaufstermin blockiert nicht';
+  insert into appointments (kind, seller_id, starts_at, customer_name, stock_no) values ('auslieferung', '00000000-0000-0000-0000-000000000001', slot, 'Frau Andere', '10');
+  assert not exists (select 1 from booking_free_slots(now() + interval '2 days') x where x = slot), 'Auslieferung eines anderen Verkäufers blockiert';
+  delete from appointments where customer_name in ('Herr Verkauf', 'Frau Andere');
+end $$;
+select set_config('request.jwt.claim.sub', '', false) is not null as logout \gset
+set role anon;
+do $$
+declare
+  tok text := (select token from bk where seller_id = '00000000-0000-0000-0000-000000000002');
+  tok2 text := (select token from bk where seller_id = '00000000-0000-0000-0000-000000000001');
+  info jsonb;
+  slot timestamptz;
+  r jsonb;
+begin
+  info := booking_info(tok);
+  assert info->>'seller_name' = 'Laura', 'Verkäufer auf der Kundenseite';
+  assert jsonb_array_length(info->'slots') > 10, 'freie Zeiten';
+  slot := (info->'slots'->>0)::timestamptz;
+  assert slot >= now() + interval '5 hours', 'frühestens 5 Std. nach dem Link';
+  r := book_delivery(tok, slot, 'Herr Online', '0171 999 888', 'kunde@example.de', null, 'BMW 320d weiß', 'Bringe Kennzeichen mit');
+  assert (r->>'id') is not null, 'gebucht';
+  assert not (booking_info(tok)->'slots' ? (slot::text)), 'gebuchte Zeit ist weg';
+  begin
+    perform book_delivery(tok, (info->'slots'->>3)::timestamptz, 'Herr Online', '0171-999888', null);
+    assert false, 'gleiche Nummer doppelt';
+  exception when sqlstate 'P0B03' then null; end;
+  begin
+    perform book_delivery(tok2, slot, 'Frau Zwei', '0171 555 666', null);
+    assert false, 'keine zwei Auslieferungen zur gleichen Zeit';
+  exception when sqlstate 'P0B01' then null; end;
+  begin
+    perform book_delivery(tok2, (info->'slots'->>5)::timestamptz, 'X', '0171 777', null);
+    assert false, 'Name Pflicht';
+  exception when sqlstate '22023' then null; end;
+  assert not (booking_info(tok)::text like '%Herr Online%'), 'keine Kundendaten';
+  begin
+    perform booking_info('falsch');
+    assert false, 'falscher Link';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$
+declare a appointments;
+begin
+  select * into a from appointments where customer_name = 'Herr Online';
+  assert a.kind = 'auslieferung' and a.booked_online and a.stock_no is null and a.customer_email = 'kunde@example.de', 'Auslieferung angelegt';
+  assert a.notes like '%Fahrzeug laut Kunde: BMW 320d weiß%' and a.notes like '%Kennzeichen%', 'Notizen';
+  create temp table pushes as select * from calendar_claim_pushes(now());
+  assert (select count(*) from pushes p where p.user_id = a.seller_id) = 0, 'kein Push an den Verkäufer';
+  assert (select count(*) from pushes p where p.user_id = '00000000-0000-0000-0000-000000000004' and p.title = '🌐 Auslieferung online gebucht' and p.body like '%Herr Online%') = 1, 'Push an Dispo';
+  assert (select count(*) from pushes p where p.user_id = '00000000-0000-0000-0000-000000000006' and p.title = '🧽 Neue Auslieferung vorbereiten' and p.body not like '%Herr Online%') = 1, 'Push an Bereitstellung ohne Kundennamen';
+  assert (select count(*) from pushes p where p.user_id = '00000000-0000-0000-0000-00000000000a' and p.body like '%Herr Online%') = 0, 'kein Push an Admin';
+  assert (select count(*) from calendar_claim_pushes(now()) p where p.tag like 'termin-online-%') = 0, 'nur einmal';
+end $$;
+-- Bereitstellung sieht die Auslieferung ohne Delegation
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000006', false) is not null as login \gset
+set role authenticated;
+do $$ declare id bigint := (select a.id from prep_tasks() a where a.kind = 'auslieferung' and a.stock_no is null limit 1);
+begin
+  assert id is not null, 'Bereitstellung sieht online gebuchte Auslieferung';
+  perform set_prep(id, true, true);
+end $$;
+reset role;
+-- Verkäufer kann booked_online nicht selbst setzen
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+set role authenticated;
+do $$ begin
+  insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, booked_online)
+    values ('verkauf', auth.uid(), now() + interval '30 days', 'Herr Fake', '5', true);
+  assert false, 'Verkaufstermin ohne Pflichtfelder';
+exception when check_violation or raise_exception or insufficient_privilege then null; end $$;
+reset role;
 
 select 'ALLE SQL-TESTS OK' as result;
 

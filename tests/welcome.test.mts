@@ -27,3 +27,17 @@ test('soldToday: fest, steigend, aus', async () => {
   assert.equal(soldToday(6, true, at('2026-12-07T19:30:00+01:00')), 6);
   assert.equal(soldToday(6, true, at('2026-12-06T12:00:00+01:00')), null);
 });
+
+test('Buchung: freie Zeiten nach deutschem Tag gruppieren', async () => {
+  const { groupSlots } = await import('../src/lib/booking-slots.ts');
+  const g = groupSlots(['2026-12-08T08:00:00Z', '2026-12-08T09:00:00Z', '2026-12-08T23:30:00Z', '2026-12-09T08:00:00Z']);
+  assert.deepEqual(g.map((d) => [d.day, d.times.length]), [['2026-12-08', 2], ['2026-12-09', 2]]);
+});
+
+test('Buchung: Kalender-Datei', async () => {
+  const { icsFile } = await import('../src/lib/booking-slots.ts');
+  const t = icsFile('2026-12-08T09:00:00Z', 60, 'Laura Weber', 'BMW 5er');
+  assert.match(t, /DTSTART:20261208T090000Z/);
+  assert.match(t, /DTEND:20261208T100000Z/);
+  assert.match(t, /SUMMARY:Fahrzeugübergabe Autowelt Prusseit – BMW 5er/);
+});

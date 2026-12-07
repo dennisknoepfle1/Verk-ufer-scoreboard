@@ -122,6 +122,7 @@ export function CalendarView() {
         {all && <QuickLink icon="🛎️" label="Empfang heute" onPress={() => router.push('/empfang')} />}
         {role !== 'buyer' && <QuickLink icon="🚗" label="Fahrzeuge bereitstellen" onPress={() => router.push('/kalender/fahrzeuge')} />}
         {(role === 'admin' || role === 'dispo') && <QuickLink icon="🧑‍🔧" label="Bereitstellung" onPress={() => router.push('/bereitstellen')} />}
+        {(role === 'admin' || role === 'dispo') && <QuickLink icon="🔗" label="Buchungslinks" onPress={() => router.push('/kalender/links')} />}
         {role === 'admin' && <QuickLink icon="📊" label="Termin-Quote" onPress={() => router.push('/admin/termine')} />}
       </View>
 
