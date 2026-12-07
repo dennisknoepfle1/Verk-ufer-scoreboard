@@ -823,6 +823,57 @@ do $$ begin
 end $$;
 -- ---------- Willkommensbildschirm ----------
 reset role;
+-- ---------- Empfang (07.12.): Laufkunde, nochmal anpingen, Telefonnummer ----------
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false) is not null as login \gset
+do $$
+declare r record; n int;
+begin
+  assert (select count(*) from walk_in_candidates()) >= 2, 'Kandidaten für Laufkunden';
+  select * into r from walk_in('Herr Lauf', 'Kombi bis 20.000 €', ' 0171 1234567 ');
+  assert r.id is not null and r.seller_name is not null, 'Laufkunde angelegt';
+  assert (select walk_in and stock_no is null and arrived_at is not null and arrived_by = auth.uid() and customer_phone = '0171 1234567'
+          from appointments where id = r.id), 'Laufkunde: im Haus, ohne Bestandsnummer, Telefon getrimmt';
+  assert calendar_what((select a from appointments a where a.id = r.id)) like 'Herr Lauf · Laufkunde%', 'Text ohne Bestandsnummer';
+  select count(*) into n from calendar_claim_pushes(now()) p where p.title = '🚶 Laufkunde am Empfang!' and p.user_id = r.seller_id and p.body like '%Kombi bis 20.000%';
+  assert n = 1, 'Laufkunde-Push an den Verkäufer: ' || n;
+  assert (select count(*) from calendar_claim_pushes(now()) p where p.body like 'Herr Lauf%') = 0, 'keine weiteren Pushes zum Laufkunden';
+  -- nochmal anpingen
+  perform nudge_seller(r.id);
+  assert (select count(*) from calendar_claim_pushes(now()) p where p.title = '🔔 Dein Kunde wartet noch!' and p.user_id = r.seller_id) = 1, 'Nochmal-Push';
+  begin
+    perform nudge_seller(r.id);
+    assert false, 'nicht zweimal in 2 Minuten';
+  exception when sqlstate 'P0A03' then null; end;
+  perform mark_taken(r.id);
+  begin
+    perform nudge_seller(r.id);
+    assert false, 'übernommen: kein Anpingen mehr';
+  exception when raise_exception then null; end;
+  -- ausgewählter Verkäufer
+  select * into r from walk_in('Frau Wahl', '', null, '00000000-0000-0000-0000-000000000002');
+  assert r.seller_id = '00000000-0000-0000-0000-000000000002', 'Verkäufer gewählt';
+  begin
+    perform walk_in('  ');
+    assert false, 'Name Pflicht';
+  exception when raise_exception then null; end;
+end $$;
+-- Verkäufer: kein Anpingen, kein Laufkunde, Spalten geschützt
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+do $$
+declare w bigint := (select id from appointments where customer_name = 'Frau Wahl');
+begin
+  begin
+    perform nudge_seller(w);
+    assert false, 'Verkäufer pingt nicht';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform walk_in('Herr X');
+    assert false, 'Verkäufer legt keine Laufkunden an';
+  exception when insufficient_privilege then null; end;
+  update appointments set nudge_at = now(), walk_in = false, customer_phone = '0711 99' where id = w;
+  assert (select nudge_at is null and walk_in and customer_phone = '0711 99' from appointments where id = w), 'nudge/walk_in geschützt, Telefon änderbar';
+end $$;
+select set_config('request.jwt.claim.sub', '', false) is not null as login \gset
 select set_config('request.jwt.claim.sub', '', false) is not null as login \gset
 select token as welcome_token from welcome_screens limit 1 \gset
 set role anon;

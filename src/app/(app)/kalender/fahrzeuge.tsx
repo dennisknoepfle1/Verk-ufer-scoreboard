@@ -25,7 +25,7 @@ export default function Fahrzeuge() {
     const r = rangeOf(today, 2);
     const [list, people] = await Promise.all([fetchAppointments(r.from, r.to), fetchPeople().catch(() => [])]);
     const mine = role === 'seller' ? list.filter((a) => a.seller_id === profile?.id) : list;
-    const info = await fetchVehicleInfo(mine.map((a) => a.stock_no));
+    const info = await fetchVehicleInfo(mine.flatMap((a) => (a.stock_no ? [a.stock_no] : [])));
     return { list: mine, people, info };
   }, [today, role, profile?.id]);
   const names = useMemo(() => Object.fromEntries((data?.people ?? []).map((p) => [p.id, p.full_name])), [data?.people]);

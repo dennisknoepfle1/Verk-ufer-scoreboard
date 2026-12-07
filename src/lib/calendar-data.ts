@@ -233,3 +233,26 @@ export async function fetchHandovers(id: number): Promise<Handover[]> {
   if (error) return [];
   return (data ?? []) as Handover[];
 }
+
+/** Empfang: Verkäufer nochmal anpingen, weil der Kunde noch wartet (höchstens alle 2 Minuten). */
+export async function nudgeSeller(id: number) {
+  const { error } = await supabase.rpc('nudge_seller', { p_id: id });
+  return error;
+}
+
+export type WalkInCandidate = { seller_id: string; full_name: string; free: boolean; walk_ins: number; busy_until: string | null };
+
+/** Empfang: Verkäufer für einen Laufkunden, der nächste freie zuerst. */
+export async function fetchWalkInCandidates(): Promise<WalkInCandidate[]> {
+  const { data, error } = await supabase.rpc('walk_in_candidates');
+  if (error) throw error;
+  return (data ?? []) as WalkInCandidate[];
+}
+
+/** Empfang: Laufkunde ohne Termin; geht an den nächsten freien (oder gewählten) Verkäufer, der bekommt einen Push. */
+export async function walkIn(name: string, interest: string, phone: string, sellerId: string | null) {
+  const { data, error } = await supabase.rpc('walk_in', { p_name: name, p_interest: interest, p_phone: phone.trim() || null, p_seller: sellerId });
+  if (error) return { error };
+  const r = (data as { id: number; seller_id: string; seller_name: string }[] | null)?.[0];
+  return { error: null, sellerName: r?.seller_name ?? '' };
+}

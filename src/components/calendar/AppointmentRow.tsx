@@ -61,7 +61,7 @@ export function AppointmentRow({ a, sellerName, showDate }: { a: Appointment; se
           {a.customer_name}
         </Text>
         <Text style={styles.vehicle} numberOfLines={2}>
-          🚗 #{a.stock_no}
+          {a.stock_no ? `🚗 #${a.stock_no}` : '🚶 Laufkunde'}
           {a.vehicle_label ? ` · ${a.vehicle_label}` : ''}
         </Text>
         {sellerName ? (

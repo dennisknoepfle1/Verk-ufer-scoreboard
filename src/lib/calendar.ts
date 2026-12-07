@@ -33,8 +33,15 @@ export type Appointment = {
   seller_id: string;
   starts_at: string;
   customer_name: string;
-  stock_no: string;
+  /** Bestandsnummer; bei Laufkunden leer */
+  stock_no: string | null;
   vehicle_label: string | null;
+  /** Telefonnummer des Kunden (optional, für „Kunde anrufen“ am Empfang) */
+  customer_phone?: string | null;
+  /** Laufkunde ohne Termin, vom Empfang erfasst */
+  walk_in?: boolean;
+  /** Empfang hat den Verkäufer nochmal angepingt */
+  nudge_at?: string | null;
   prequalified: boolean | null;
   partner_joins: boolean | null;
   trade_in: boolean | null;
@@ -111,6 +118,7 @@ export type Draft = {
   date: string; // YYYY-MM-DD
   time: string; // HH:MM
   customer_name: string;
+  phone: string;
   stock: string;
   prequalified: boolean | null;
   partner_joins: boolean | null;
@@ -129,6 +137,7 @@ export function emptyDraft(kind: Kind, sellerId: string, date: string): Draft {
     date,
     time: '',
     customer_name: '',
+    phone: '',
     stock: '',
     prequalified: null,
     partner_joins: null,
@@ -149,7 +158,8 @@ export function draftOf(a: Appointment): Draft {
     date: isoDate(d),
     time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
     customer_name: a.customer_name,
-    stock: a.stock_no,
+    phone: a.customer_phone ?? '',
+    stock: a.stock_no ?? '',
     prequalified: a.prequalified,
     partner_joins: a.partner_joins,
     trade_in: a.trade_in,
@@ -176,6 +186,7 @@ export function validateDraft(d: Draft): { error: string } | { row: Record<strin
     seller_id: d.seller_id,
     starts_at: starts.toISOString(),
     customer_name: d.customer_name.trim(),
+    customer_phone: d.phone.trim() || null,
     stock_no: stock,
     notes: d.notes.trim(),
     prequalified: null,
@@ -288,7 +299,7 @@ export type VehicleWarning = 'verkauft' | 'doppelt' | 'unbekannt';
 export function provisioning(list: Appointment[], info: Record<string, VehicleInfo | undefined>) {
   const map = new Map<string, Appointment[]>();
   for (const a of [...list].sort((x, y) => x.starts_at.localeCompare(y.starts_at))) {
-    if (a.outcome || a.arrived_at) continue;
+    if (a.outcome || a.arrived_at || !a.stock_no) continue;
     map.set(a.stock_no, [...(map.get(a.stock_no) ?? []), a]);
   }
   return [...map.entries()]
