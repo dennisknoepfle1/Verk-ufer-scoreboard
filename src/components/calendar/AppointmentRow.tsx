@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, ui } from '@/components/ui';
-import { BUY_OUTCOMES, KIND_LABEL, needsOutcome, needsPrep, needsPrequal, OUTCOMES, timeLabel, type Appointment } from '@/lib/calendar';
+import { BUY_OUTCOMES, KIND_LABEL, needsOutcome, needsPrep, needsPrequal, OUTCOMES, stockText, timeLabel, type Appointment } from '@/lib/calendar';
 import { eur } from '@/lib/format';
 
 const AVATAR = ['#e30614', '#1f5fa8', '#1f7a4d', '#b8891a', '#7a3fb0', '#d9480f', '#0b7285', '#54595f'];
@@ -65,7 +65,7 @@ export function AppointmentRow({ a, sellerName, showDate }: { a: Appointment; se
         <Text style={styles.vehicle} numberOfLines={2}>
           {buy
             ? `🔑 Bringt: ${a.offer_vehicle ?? 'Fahrzeug'}${a.offer_price != null ? ` · ${eur(a.offer_price)}` : ''}`
-            : `${a.stock_no ? `🚗 #${a.stock_no}` : '🚶 Laufkunde'}${a.vehicle_label ? ` · ${a.vehicle_label}` : ''}`}
+            : `${a.booked_online ? '🌐 ' : ''}${a.stock_no || a.booked_online ? `🚗 ${stockText(a)}` : '🚶 Laufkunde'}${a.vehicle_label ? ` · ${a.vehicle_label}` : ''}`}
         </Text>
         {sellerName ? (
           <View style={styles.sellerLine}>

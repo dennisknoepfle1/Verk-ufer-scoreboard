@@ -11,7 +11,7 @@ import { Button, Card, colors, Field, H2, Loading, Muted, Notice, Screen, ui } f
 import { useAuth } from '@/lib/auth';
 import {
   BUY_OUTCOMES, canCreateKinds, canEdit, canManage, canSeeAll, draftOf, isoDate, KIND_ICON, KIND_LABEL, LOSS_REASONS, needsOutcome, needsPrep, OUTCOMES, reminderPresets,
-  timeLabel, validateOutcome, whenLabel, type LossCategory, type Outcome, type Role,
+  stockText, timeLabel, validateOutcome, whenLabel, type LossCategory, type Outcome, type Role,
 } from '@/lib/calendar';
 import {
   addReminder, delegatePrep, deleteAppointment, deleteReminder, fetchAppointment, fetchHandovers, fetchPeople, markArrived, markTaken, saveAppointment, saveOutcome, savePrep,
@@ -145,7 +145,7 @@ export default function Termin() {
   const waiting = a.arrived_at && !a.taken_at && !a.outcome ? mins(a.arrived_at, now) : null;
   const vehicleText = buy
     ? `${a.offer_vehicle ?? 'Fahrzeug'}${a.offer_price != null ? ` · Preisvorstellung ${eur(a.offer_price)}` : ''}`
-    : `${a.stock_no ? `#${a.stock_no}` : 'Laufkunde'}${a.vehicle_label ? ` ${a.vehicle_label}` : ''}`;
+    : `${stockText(a)}${a.vehicle_label ? ` ${a.vehicle_label}` : ''}`;
   const newAppointmentLink = `/kalender/neu?art=verkauf&kunde=${encodeURIComponent(a.customer_name)}&nr=${a.stock_no ?? ''}`;
 
   return (
@@ -310,7 +310,9 @@ export default function Termin() {
       <Card>
         <H2>Details</H2>
         {a.walk_in && <Row k="Laufkunde" v="ohne Termin, vom Empfang erfasst" />}
+        {a.booked_online && <Row k="🌐 Gebucht" v={`vom Kunden online${a.stock_no ? '' : ' · Bestandsnummer bitte nachtragen (Bearbeiten)'}`} />}
         {a.customer_phone ? <Row k="Telefon" v={a.customer_phone} /> : null}
+        {a.customer_email ? <Row k="E-Mail" v={a.customer_email} /> : null}
         {buy && <Row k="Fahrzeug des Kunden" v={a.offer_vehicle ?? '–'} />}
         {buy && <Row k="Preisvorstellung" v={a.offer_price != null ? eur(a.offer_price) : 'noch offen'} />}
         {sale && (

@@ -31,6 +31,13 @@ export const LOSS_REASONS: { key: LossCategory; label: string }[] = [
   { key: 'sonstiges', label: 'Sonstiges' },
 ];
 
+/** Bestandsnummer als Text: „#164“, sonst Laufkunde bzw. online gebucht ohne Nummer. */
+export function stockText(a: Pick<Appointment, 'stock_no' | 'walk_in' | 'booked_online'>): string {
+  if (a.stock_no) return `#${a.stock_no}`;
+  if (a.booked_online) return 'Bestandsnr. fehlt';
+  return 'Laufkunde';
+}
+
 /** Fehlercode der Datenbank: erst Ergebnisse alter Termine eintragen. */
 export const OUTCOME_BLOCK_CODE = 'P0A02';
 
@@ -47,6 +54,9 @@ export type Appointment = {
   customer_phone?: string | null;
   /** Laufkunde ohne Termin, vom Empfang erfasst */
   walk_in?: boolean;
+  /** Vom Kunden über den Buchungslink gebucht (Auslieferung) */
+  booked_online?: boolean;
+  customer_email?: string | null;
   /** Empfang hat den Verkäufer nochmal angepingt */
   nudge_at?: string | null;
   /** Ankauf: Fahrzeug, das der Kunde uns verkaufen möchte */

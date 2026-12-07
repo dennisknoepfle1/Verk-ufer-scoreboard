@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/calendar/AppointmentRow';
 import { Logo, ui } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { canSeeAll, isoDate, needsPrep, rangeOf, timeLabel, type Appointment, type Role } from '@/lib/calendar';
+import { canSeeAll, isoDate, needsPrep, rangeOf, stockText, timeLabel, type Appointment, type Role } from '@/lib/calendar';
 import { useAutoUpdate } from '@/lib/auto-update';
 import { eur } from '@/lib/format';
 import { fetchAppointments, fetchPeople, fetchWalkInCandidates, markArrived, markTaken, nudgeSeller, walkIn, type WalkInCandidate } from '@/lib/calendar-data';
@@ -193,7 +193,7 @@ function Visit({ a, now, seller, busy, onArrive, onTake, onNudge, compact }: { a
             </View>
           ) : (
             <Text style={styles.vehicle} numberOfLines={1}>
-              {a.stock_no ? `🚗 #${a.stock_no}` : `🚶 Laufkunde${a.notes ? ` · ${a.notes}` : ''}`}
+              {a.stock_no || a.booked_online ? `${a.booked_online ? '🌐 ' : ''}🚗 ${stockText(a)}` : `🚶 Laufkunde${a.notes ? ` · ${a.notes}` : ''}`}
               {a.vehicle_label ? ` · ${a.vehicle_label}` : ''}
             </Text>
           )}

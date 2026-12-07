@@ -188,7 +188,7 @@ export type PrepTask = {
   id: number;
   kind: Appointment['kind'];
   starts_at: string;
-  stock_no: string;
+  stock_no: string | null;
   vehicle_label: string | null;
   seller_name: string | null;
   helper_id: string;
