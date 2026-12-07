@@ -33,7 +33,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/*.test.mts\"",
     "test:db": "bash tests/sql/run.sh",
-    "build:web": "expo export --platform web"
+    "build:web": "expo export --platform web && node scripts/brand-pages.mjs dist"
   },
   "private": true
 }

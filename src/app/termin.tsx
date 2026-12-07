@@ -7,6 +7,7 @@ import { BOOKING_ERRORS, bookDelivery, fetchBookingInfo, groupSlots, icsFile, ty
 
 const logo = require('../../assets/brand/logo.png');
 const RED = '#e30614';
+const TITLE = 'Terminbuchung · Autowelt Prusseit';
 const GOLD = '#e9b949';
 const DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const DAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
@@ -62,6 +63,22 @@ export default function Termin() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Für Kunden: Tab-Titel ohne „Verkäufer-Scoreboard“ (Dennis 07.12.).
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const old = document.title;
+    const set = () => {
+      if (document.title !== TITLE) document.title = TITLE;
+    };
+    set();
+    // expo-router setzt den Titel beim Navigieren ggf. zurück: kurz nachziehen.
+    const t = setInterval(set, 1000);
+    return () => {
+      clearInterval(t);
+      document.title = old;
+    };
+  }, []);
 
   const days = useMemo(() => groupSlots(info?.slots ?? []), [info]);
   const activeDay = day && days.some((d) => d.day === day) ? day : null;
