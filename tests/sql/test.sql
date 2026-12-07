@@ -999,19 +999,18 @@ end $$;
 reset role;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false) is not null as login \gset
 set role authenticated;
-create temp table bk (token text, token2 text);
+create temp table bk as select l.* from booking_links l limit 0;
 grant all on bk to anon, authenticated;
 do $$ begin
-  insert into bk values (booking_invite_create('00000000-0000-0000-0000-000000000002', null), booking_invite_create('00000000-0000-0000-0000-000000000001', '0148'));
-  assert (select count(*) from booking_invites_recent()) = 2, 'Dispo sieht ihre Links';
-  assert (select stock_no from booking_invites_recent() where seller_id = '00000000-0000-0000-0000-000000000001') = '148', 'Bestandsnr. ohne Nullen';
+  assert (select count(*) from booking_links_list()) >= 2, 'Dispo sieht feste Links je Verkäufer';
 end $$;
 reset role;
+insert into bk select l.* from booking_links l;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
 set role authenticated;
 do $$ begin
-  perform booking_invite_create('00000000-0000-0000-0000-000000000002', null);
-  assert false, 'Verkäufer erstellt keine Links';
+  perform booking_links_list();
+  assert false, 'Verkäufer sieht keine Links';
 exception when insufficient_privilege then null; end $$;
 reset role;
 -- Vorlauf: frühestens 5 Stunden nach dem Link, auch am selben Tag
@@ -1038,7 +1037,8 @@ select set_config('request.jwt.claim.sub', '', false) is not null as logout \gse
 set role anon;
 do $$
 declare
-  tok text := (select token from bk);
+  tok text := (select token from bk where seller_id = '00000000-0000-0000-0000-000000000002');
+  tok2 text := (select token from bk where seller_id = '00000000-0000-0000-0000-000000000001');
   info jsonb;
   slot timestamptz;
   r jsonb;
@@ -1048,22 +1048,22 @@ begin
   assert jsonb_array_length(info->'slots') > 10, 'freie Zeiten';
   slot := (info->'slots'->>0)::timestamptz;
   assert slot >= now() + interval '5 hours', 'frühestens 5 Std. nach dem Link';
-  r := book_delivery(tok, slot, 'Herr Online', '0171 999 888', 'kunde@example.de', 'BMW 320d weiß', 'Bringe Kennzeichen mit');
+  r := book_delivery(tok, slot, 'Herr Online', '0171 999 888', 'kunde@example.de', null, 'BMW 320d weiß', 'Bringe Kennzeichen mit');
   assert (r->>'id') is not null, 'gebucht';
-  assert (booking_info(tok)->>'booked') is not null and jsonb_array_length(booking_info(tok)->'slots') = 0, 'Link zeigt den gebuchten Termin';
+  assert not (booking_info(tok)->'slots' ? (slot::text)), 'gebuchte Zeit ist weg';
   begin
     perform book_delivery(tok, (info->'slots'->>3)::timestamptz, 'Herr Online', '0171-999888', null);
-    assert false, 'Link nur einmal';
+    assert false, 'gleiche Nummer doppelt';
   exception when sqlstate 'P0B03' then null; end;
   begin
-    perform book_delivery((select token2 from bk), slot, 'Frau Zwei', '0171 555 666', null);
+    perform book_delivery(tok2, slot, 'Frau Zwei', '0171 555 666', null);
     assert false, 'keine zwei Auslieferungen zur gleichen Zeit';
   exception when sqlstate 'P0B01' then null; end;
   begin
-    perform book_delivery((select token2 from bk), (info->'slots'->>5)::timestamptz, 'X', '0171 777', null);
+    perform book_delivery(tok2, (info->'slots'->>5)::timestamptz, 'X', '0171 777', null);
     assert false, 'Name Pflicht';
   exception when sqlstate '22023' then null; end;
-  assert booking_info((select token2 from bk))->>'vehicle' is null or true, 'Fahrzeug optional';
+  assert not (booking_info(tok)::text like '%Herr Online%'), 'keine Kundendaten';
   begin
     perform booking_info('falsch');
     assert false, 'falscher Link';
@@ -1076,7 +1076,6 @@ begin
   select * into a from appointments where customer_name = 'Herr Online';
   assert a.kind = 'auslieferung' and a.booked_online and a.stock_no is null and a.customer_email = 'kunde@example.de', 'Auslieferung angelegt';
   assert a.notes like '%Fahrzeug laut Kunde: BMW 320d weiß%' and a.notes like '%Kennzeichen%', 'Notizen';
-  assert (select booked_at is not null and appointment_id = a.id from booking_invites where seller_id = a.seller_id), 'Link als gebucht vermerkt';
   create temp table pushes as select * from calendar_claim_pushes(now());
   assert (select count(*) from pushes p where p.user_id = a.seller_id) = 0, 'kein Push an den Verkäufer';
   assert (select count(*) from pushes p where p.user_id = '00000000-0000-0000-0000-000000000004' and p.title = '🌐 Auslieferung online gebucht' and p.body like '%Herr Online%') = 1, 'Push an Dispo';

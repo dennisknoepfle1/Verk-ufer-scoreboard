@@ -26,12 +26,13 @@ const web = (name: string): object => (Platform.OS === 'web' ? { dataSet: { ui: 
 type Done = { starts_at: string; seller_name: string; vehicle: string | null };
 
 /**
- * Öffentliche Buchungsseite für Auslieferungen (Dennis 07.12., ersetzt Microsoft Bookings): /termin?e=<Link>.
+ * Öffentliche Buchungsseite für Auslieferungen (Dennis 07.12., ersetzt Microsoft Bookings): /termin?v=<Link>[&fz=<Bestandsnr.>].
  * Ohne Anmeldung, zeigt nur freie Zeiten. Premium-Look wie der Willkommensbildschirm (dunkel, Prusseit-Rot, Gold).
  */
 export default function Termin() {
-  const { e } = useLocalSearchParams<{ e?: string }>();
-  const token = typeof e === 'string' && /^[0-9a-f]{16,64}$/.test(e) ? e : null;
+  const { v, fz } = useLocalSearchParams<{ v?: string; fz?: string }>();
+  const token = typeof v === 'string' && /^[0-9a-f]{16,64}$/.test(v) ? v : null;
+  const stock = typeof fz === 'string' && /^\d{1,6}$/.test(fz) ? fz : null;
   const [info, setInfo] = useState<BookingInfo | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [day, setDay] = useState<string | null>(null);
@@ -48,7 +49,7 @@ export default function Termin() {
   const load = useCallback(async () => {
     if (!token) return setFailed(BOOKING_ERRORS['42501']);
     try {
-      const i = await fetchBookingInfo(token);
+      const i = await fetchBookingInfo(token, stock);
       setInfo(i);
       setFailed(null);
       if (i.booked) setDone({ starts_at: i.booked, seller_name: i.seller_name, vehicle: i.vehicle });
@@ -56,7 +57,7 @@ export default function Termin() {
       const code = (x as { code?: string }).code ?? '';
       setFailed(BOOKING_ERRORS[code] ?? 'Die Seite konnte nicht geladen werden. Bitte prüfen Sie Ihre Internetverbindung.');
     }
-  }, [token]);
+  }, [token, stock]);
 
   useEffect(() => {
     load();
@@ -75,7 +76,7 @@ export default function Termin() {
     setBusy(true);
     setErr(null);
     try {
-      setDone(await bookDelivery(token, { startsAt: slot, name, phone, email, vehicle, message }));
+      setDone(await bookDelivery(token, { startsAt: slot, name, phone, email, stock, vehicle, message }));
     } catch (x) {
       const code = (x as { code?: string }).code ?? '';
       setErr(BOOKING_ERRORS[code] ?? (code === '22023' ? (x as Error).message : 'Das hat leider nicht geklappt. Bitte versuchen Sie es noch einmal.'));
