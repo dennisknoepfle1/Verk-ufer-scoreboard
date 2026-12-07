@@ -619,22 +619,22 @@ do $$ begin
 end $$;
 
 -- Vorqualifizierung um 9 und 14 Uhr, nicht um 10; nicht sonntags
-update appointments set starts_at = '2026-12-09 10:00+01', created_at = '2026-12-01 10:00+01', prequal_push_at = null where customer_name = 'Müller';
+update appointments set starts_at = '2027-12-09 10:00+01', created_at = '2027-11-30 10:00+01', prequal_push_at = null where customer_name = 'Müller';
 do $$ begin
-  assert (select count(*) from calendar_claim_pushes('2026-12-07 10:05+01') where title like 'Noch nicht%') = 0, '10 Uhr kein Slot';
-  assert (select count(*) from calendar_claim_pushes('2026-12-07 09:01+01') where title like 'Noch nicht%') = 1, '9 Uhr';
-  assert (select count(*) from calendar_claim_pushes('2026-12-07 09:30+01') where title like 'Noch nicht%') = 0, 'nur einmal je Slot';
-  assert (select count(*) from calendar_claim_pushes('2026-12-07 14:00+01') where title like 'Noch nicht%') = 1, '14 Uhr';
-  assert (select count(*) from calendar_claim_pushes('2026-12-08 09:10+01') where title like 'Noch nicht%') = 1, 'Folgetag 9 Uhr';
+  assert (select count(*) from calendar_claim_pushes('2027-12-07 10:05+01') where title like 'Noch nicht%') = 0, '10 Uhr kein Slot';
+  assert (select count(*) from calendar_claim_pushes('2027-12-07 09:01+01') where title like 'Noch nicht%') = 1, '9 Uhr';
+  assert (select count(*) from calendar_claim_pushes('2027-12-07 09:30+01') where title like 'Noch nicht%') = 0, 'nur einmal je Slot';
+  assert (select count(*) from calendar_claim_pushes('2027-12-07 14:00+01') where title like 'Noch nicht%') = 1, '14 Uhr';
+  assert (select count(*) from calendar_claim_pushes('2027-12-08 09:10+01') where title like 'Noch nicht%') = 1, 'Folgetag 9 Uhr';
   -- Vortag 17 Uhr
-  assert (select count(*) from calendar_claim_pushes('2026-12-08 17:02+01') where title like 'Morgen%') = 1, 'Vortag';
-  assert (select count(*) from calendar_claim_pushes('2026-12-08 18:30+01') where title like 'Morgen%') = 0, 'Vortag nur einmal';
+  assert (select count(*) from calendar_claim_pushes('2027-12-08 17:02+01') where title like 'Morgen%') = 1, 'Vortag';
+  assert (select count(*) from calendar_claim_pushes('2027-12-08 18:30+01') where title like 'Morgen%') = 0, 'Vortag nur einmal';
   -- Eine Stunde vorher
-  assert (select count(*) from calendar_claim_pushes('2026-12-09 09:05+01') where title like 'Gleich%') = 1, 'Stunde vorher';
+  assert (select count(*) from calendar_claim_pushes('2027-12-09 09:05+01') where title like 'Gleich%') = 1, 'Stunde vorher';
 end $$;
 update appointments set prequalified = true where customer_name = 'Müller';
 do $$ begin
-  assert (select count(*) from calendar_claim_pushes('2026-12-09 09:00+01') where title like 'Noch nicht%') = 0, 'vorqualifiziert: Ruhe';
+  assert (select count(*) from calendar_claim_pushes('2027-12-09 09:00+01') where title like 'Noch nicht%') = 0, 'vorqualifiziert: Ruhe';
   -- Sonntag: keine Vorqualifizierungs-Nachricht
 end $$;
 
