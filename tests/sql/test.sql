@@ -874,6 +874,61 @@ begin
   assert (select nudge_at is null and walk_in and customer_phone = '0711 99' from appointments where id = w), 'nudge/walk_in geschützt, Telefon änderbar';
 end $$;
 select set_config('request.jwt.claim.sub', '', false) is not null as login \gset
+-- ---------- Einkäufer (07.12.): Ankaufstermine ----------
+reset role;
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-00000000000b', 'b@x', '{"full_name":"Cem Einkauf"}');
+update profiles set status = 'active', role = 'buyer' where full_name = 'Cem Einkauf';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false) is not null as login \gset
+do $$ begin
+  assert (select count(*) from appointments) = 0, 'Einkäufer sieht nur eigene Termine';
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, stock_no, prequalified, partner_joins, trade_in, wanted_financing)
+    values ('verkauf', auth.uid(), now() + interval '1 day', 'X', '1', true, false, false, false);
+    assert false, 'Einkäufer legt keine Verkaufstermine an';
+  exception when insufficient_privilege or raise_exception then null; end;
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name) values ('ankauf', auth.uid(), now() + interval '1 hour', 'Herr Golf');
+    assert false, 'Fahrzeug Pflicht';
+  exception when check_violation then null; end;
+  insert into appointments (kind, seller_id, starts_at, customer_name, offer_vehicle, offer_price, customer_phone, stock_no, monthly_rate)
+  values ('ankauf', auth.uid(), now() + interval '30 minutes', 'Herr Golf', ' VW Golf 7 GTI, 2018 ', 8000, '0170 1', null, 123);
+  assert (select offer_vehicle = 'VW Golf 7 GTI, 2018' and stock_no is null from appointments where customer_name = 'Herr Golf'), 'Ankauf gespeichert';
+  -- Ergebnis ohne Pflicht-Grund
+  update appointments set outcome = 'nicht_abgeschlossen' where customer_name = 'Herr Golf';
+  assert (select outcome from appointments where customer_name = 'Herr Golf') = 'nicht_abgeschlossen', 'Ankauf-Ergebnis ohne Grund';
+  update appointments set outcome = null where customer_name = 'Herr Golf';
+end $$;
+-- Verkäufer legt keinen Ankauf an, Ankauf nicht für Verkäufer
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false) is not null as login \gset
+do $$ begin
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, offer_vehicle) values ('ankauf', auth.uid(), now() + interval '1 day', 'Y', 'Polo');
+    assert false, 'Verkäufer legt keinen Ankauf an';
+  exception when insufficient_privilege or raise_exception then null; end;
+  assert (select count(*) from appointments where kind = 'ankauf') = 0, 'Verkäufer sieht fremden Ankauf nicht';
+end $$;
+reset role;
+do $$ begin
+  begin
+    insert into appointments (kind, seller_id, starts_at, customer_name, offer_vehicle) values ('ankauf', '00000000-0000-0000-0000-000000000001', now() + interval '1 day', 'Y', 'Polo');
+    assert false, 'Ankauf gehört einem Einkäufer';
+  exception when raise_exception then null; end;
+end $$;
+-- Empfang sieht den Ankauf, Kunde ist da -> Push mit Fahrzeug und Preisvorstellung an den Einkäufer, keine Bereitstellungs-Pushes
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false) is not null as login \gset
+do $$
+declare g bigint := (select id from appointments where customer_name = 'Herr Golf');
+begin
+  assert (select count(*) from calendar_claim_pushes(now()) p where p.body like 'Herr Golf%' and p.title like '🧽%') = 0, 'keine Bereitstellung beim Ankauf';
+  perform mark_arrived(g);
+  assert (select count(*) from calendar_claim_pushes(now()) p where p.user_id = '00000000-0000-0000-0000-00000000000b'
+    and p.title = '🔔 Kunde ist da!' and p.body like '%bringt VW Golf 7 GTI, 2018%' and p.body like '%8.000 €%') = 1, 'Push an Einkäufer';
+  assert calendar_what((select a from appointments a where a.id = g)) = 'Herr Golf · Ankauf: VW Golf 7 GTI, 2018', 'Text Ankauf';
+  assert (welcome_today((select token from welcome_screens limit 1)))::text like '%Herr Golf%', 'Terminal zeigt den Ankauf';
+  assert not ((welcome_today((select token from welcome_screens limit 1)))::text like '%Golf 7%'), 'Terminal ohne Fahrzeug/Preis';
+end $$;
+select set_config('request.jwt.claim.sub', '', false) is not null as login \gset
 select set_config('request.jwt.claim.sub', '', false) is not null as login \gset
 select token as welcome_token from welcome_screens limit 1 \gset
 set role anon;

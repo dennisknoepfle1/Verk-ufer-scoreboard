@@ -12,7 +12,7 @@ export function PreviewBanner() {
     <View style={styles.bar}>
       <Text style={styles.text} numberOfLines={2}>
         👁️ Vorschau als {ROLE_LABEL[preview.role as Role]}
-        {preview.role === 'seller' && profile?.full_name ? ` „${profile.full_name}“` : ''}. Was du einträgst, wird echt gespeichert.
+        {(preview.role === 'seller' || preview.role === 'buyer') && profile?.full_name ? ` „${profile.full_name}“` : ''}. Was du einträgst, wird echt gespeichert.
       </Text>
       <Text
         accessibilityRole="button"

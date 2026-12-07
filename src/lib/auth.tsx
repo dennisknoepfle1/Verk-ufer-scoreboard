@@ -8,7 +8,7 @@ import { supabase } from './supabase';
 export type Profile = {
   id: string;
   full_name: string;
-  role: 'seller' | 'admin' | 'dispo' | 'reception' | 'prep';
+  role: 'seller' | 'admin' | 'dispo' | 'reception' | 'prep' | 'buyer';
   status: 'pending' | 'active' | 'inactive';
 };
 

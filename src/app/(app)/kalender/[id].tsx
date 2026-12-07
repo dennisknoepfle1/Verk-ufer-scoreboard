@@ -10,14 +10,14 @@ import { CalendarTopBar } from '@/components/calendar/TopBar';
 import { Button, Card, colors, Field, H2, Loading, Muted, Notice, Screen, ui } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
-  canCreateKinds, canEdit, canManage, canSeeAll, draftOf, isoDate, KIND_LABEL, LOSS_REASONS, needsOutcome, needsPrep, OUTCOMES, reminderPresets,
+  BUY_OUTCOMES, canCreateKinds, canEdit, canManage, canSeeAll, draftOf, isoDate, KIND_ICON, KIND_LABEL, LOSS_REASONS, needsOutcome, needsPrep, OUTCOMES, reminderPresets,
   timeLabel, validateOutcome, whenLabel, type LossCategory, type Outcome, type Role,
 } from '@/lib/calendar';
 import {
   addReminder, delegatePrep, deleteAppointment, deleteReminder, fetchAppointment, fetchHandovers, fetchPeople, markArrived, markTaken, saveAppointment, saveOutcome, savePrep,
 } from '@/lib/calendar-data';
 import { useLive } from '@/lib/data';
-import { eurCents } from '@/lib/format';
+import { eur, eurCents } from '@/lib/format';
 
 const yn = (v: boolean | null) => (v == null ? '–' : v ? 'Ja' : 'Nein');
 const mins = (from: string, to: number) => Math.max(0, Math.floor((to - new Date(from).getTime()) / 60000));
@@ -78,6 +78,8 @@ export default function Termin() {
   // „Kunde ist da“: Empfang, Dispo, Admin und der eigene Verkäufer
   const canArrive = own || canSeeAll(role);
   const sale = a.kind === 'verkauf';
+  const buy = a.kind === 'ankauf';
+  const outcomes = buy ? BUY_OUTCOMES : OUTCOMES;
   const started = new Date(a.starts_at).getTime() <= now;
   const sameDay = isoDate(new Date(a.starts_at)) === isoDate(new Date(now));
   const back = () => (router.canGoBack() ? router.back() : router.replace('/kalender'));
@@ -92,7 +94,7 @@ export default function Termin() {
   }
 
   if (editing) {
-    const sellers = role === 'seller' ? [] : data.people.filter((p) => p.role === 'seller' || (role === 'admin' && p.role === 'admin'));
+    const sellers = role === 'seller' || role === 'buyer' ? [] : data.people.filter((p) => p.role === 'seller' || p.role === 'buyer' || (role === 'admin' && p.role === 'admin'));
     return (
       <Screen>
         <CalendarTopBar />
@@ -117,7 +119,8 @@ export default function Termin() {
   const categoryNow = category ?? a.outcome_category;
   async function submitOutcome() {
     const why = reason ?? a!.outcome_reason ?? '';
-    const err = validateOutcome(outcomeNow, why, categoryNow);
+    // Ankauf: Grund freiwillig.
+    const err = buy ? (outcomeNow ? null : 'Bitte auswählen, wie der Termin ausgegangen ist.') : validateOutcome(outcomeNow, why, categoryNow);
     if (err) return setMsg({ tone: 'danger', text: err });
     const ok = await run(() => saveOutcome(a!.id, outcomeNow!, why, categoryNow), 'Ergebnis gespeichert.');
     if (ok) {
@@ -140,19 +143,21 @@ export default function Termin() {
   const reminders = data.reminders;
   const presets = reminderPresets(a.starts_at);
   const waiting = a.arrived_at && !a.taken_at && !a.outcome ? mins(a.arrived_at, now) : null;
-  const vehicleText = `${a.stock_no ? `#${a.stock_no}` : 'Laufkunde'}${a.vehicle_label ? ` ${a.vehicle_label}` : ''}`;
+  const vehicleText = buy
+    ? `${a.offer_vehicle ?? 'Fahrzeug'}${a.offer_price != null ? ` · Preisvorstellung ${eur(a.offer_price)}` : ''}`
+    : `${a.stock_no ? `#${a.stock_no}` : 'Laufkunde'}${a.vehicle_label ? ` ${a.vehicle_label}` : ''}`;
   const newAppointmentLink = `/kalender/neu?art=verkauf&kunde=${encodeURIComponent(a.customer_name)}&nr=${a.stock_no ?? ''}`;
 
   return (
     <Screen>
       <CalendarTopBar />
 
-      <View style={[styles.hero, !sale && styles.heroBlue]} {...ui(sale ? 'hero' : 'hero-blue')}>
+      <View style={[styles.hero, a.kind === 'auslieferung' && styles.heroBlue]} {...ui(a.kind === 'auslieferung' ? 'hero-blue' : 'hero')}>
         <View {...ui('hero-orb')} />
-        <Text style={styles.heroKind}>{sale ? '🤝 ' : '🚚 '}{KIND_LABEL[a.kind]}</Text>
+        <Text style={styles.heroKind}>{KIND_ICON[a.kind]} {KIND_LABEL[a.kind]}</Text>
         <Text style={styles.heroName}>{a.customer_name}</Text>
         <Text style={styles.heroWhen}>{whenLabel(a.starts_at)} Uhr</Text>
-        <Text style={styles.heroVehicle}>🚗 {vehicleText}</Text>
+        <Text style={styles.heroVehicle}>{buy ? '🔑 Bringt: ' : '🚗 '}{vehicleText}</Text>
         <View style={styles.heroSeller}>
           <Avatar id={a.seller_id} name={names[a.seller_id] ?? '?'} size={26} />
           <Text style={styles.heroSellerText}>{names[a.seller_id] ?? '–'}</Text>
@@ -195,8 +200,8 @@ export default function Termin() {
         </Card>
       )}
 
-      {/* Fahrzeug vorbereiten */}
-      {!a.outcome && (
+      {/* Fahrzeug vorbereiten (nicht beim Ankauf) */}
+      {!a.outcome && !buy && (
         <Card style={needsPrep(a) && canPrep ? { borderColor: colors.danger, borderWidth: 2 } : undefined}>
           <H2>🧽 Fahrzeug vorbereitet?</H2>
           {canPrep ? (
@@ -253,12 +258,22 @@ export default function Termin() {
       )}
 
       {/* Ergebnis */}
-      {sale && editable && (started || a.outcome) && (
+      {(sale || buy) && editable && (started || a.outcome) && (
         <Card style={needsOutcome(a) ? { borderColor: colors.danger, borderWidth: 2 } : undefined}>
           <H2>📝 Ergebnis</H2>
           {needsOutcome(a) && <Muted>Pflicht: Wie ist der Termin ausgegangen?</Muted>}
-          <Choice value={outcomeNow} options={a.arrived_at ? OUTCOMES.filter((o) => o.key !== 'nicht_erschienen') : OUTCOMES} onChange={setOutcome} />
-          {outcomeNow === 'nicht_abgeschlossen' && (
+          <Choice value={outcomeNow} options={a.arrived_at ? outcomes.filter((o) => o.key !== 'nicht_erschienen') : outcomes} onChange={setOutcome} />
+          {buy && outcomeNow === 'nicht_abgeschlossen' && (
+            <Field
+              label="Warum nicht? (optional)"
+              placeholder="z. B. Preisvorstellung 3.000 € zu hoch"
+              value={reason ?? a.outcome_reason ?? ''}
+              onChangeText={setReason}
+              multiline
+              style={{ minHeight: 70, textAlignVertical: 'top' }}
+            />
+          )}
+          {sale && outcomeNow === 'nicht_abgeschlossen' && (
             <>
               <Choice label="Warum nicht? (Pflicht)" value={categoryNow} options={LOSS_REASONS} onChange={setCategory} />
               <Field
@@ -272,21 +287,21 @@ export default function Termin() {
             </>
           )}
           {(outcome !== null || reason !== null || category !== null) && <Button title="Ergebnis speichern" busy={busy} onPress={submitOutcome} />}
-          {a.outcome === 'abgeschlossen' && own && (
+          {sale && a.outcome === 'abgeschlossen' && own && (
             <Button title="🏆 Verkauf jetzt eintragen" onPress={() => router.push(`/neu?fahrzeug=${encodeURIComponent(vehicleText)}`)} />
           )}
           {(a.outcome === 'nicht_abgeschlossen' || a.outcome === 'nicht_erschienen') && (
             <>
               <Muted>Nachfassen: Eine Erinnerung in 2 Tagen um 10 Uhr ist automatisch gesetzt (siehe unten).</Muted>
-              <Button small variant="ghost" title="Neuen Termin mit diesem Kunden" onPress={() => router.push(newAppointmentLink)} />
+              {sale && <Button small variant="ghost" title="Neuen Termin mit diesem Kunden" onPress={() => router.push(newAppointmentLink)} />}
             </>
           )}
         </Card>
       )}
-      {sale && !editable && a.outcome && (
+      {(sale || buy) && !editable && a.outcome && (
         <Card>
           <H2>Ergebnis</H2>
-          <Text style={[styles.value, { textAlign: 'left' }]}>{OUTCOMES.find((o) => o.key === a.outcome)?.label}</Text>
+          <Text style={[styles.value, { textAlign: 'left' }]}>{outcomes.find((o) => o.key === a.outcome)?.label}</Text>
           {a.outcome_category ? <Muted>{LOSS_REASONS.find((r) => r.key === a.outcome_category)?.label}</Muted> : null}
           {a.outcome_reason ? <Muted>„{a.outcome_reason}“</Muted> : null}
         </Card>
@@ -296,6 +311,8 @@ export default function Termin() {
         <H2>Details</H2>
         {a.walk_in && <Row k="Laufkunde" v="ohne Termin, vom Empfang erfasst" />}
         {a.customer_phone ? <Row k="Telefon" v={a.customer_phone} /> : null}
+        {buy && <Row k="Fahrzeug des Kunden" v={a.offer_vehicle ?? '–'} />}
+        {buy && <Row k="Preisvorstellung" v={a.offer_price != null ? eur(a.offer_price) : 'noch offen'} />}
         {sale && (
           <>
             <Row k="Vorqualifiziert" v={yn(a.prequalified)} />

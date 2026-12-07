@@ -390,6 +390,7 @@
   #root [data-ui='appt-sale']:hover, #root [data-ui='appt-delivery']:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
 }
 #root [data-ui='appt-stripe'] { background: linear-gradient(180deg, #ff3a46, #e30614 55%, #a8000b) !important; }
+#root [data-ui='appt-stripe-green'] { background: linear-gradient(180deg, #3fd18b, #1f8a5b 55%, #11613d) !important; }
 #root [data-ui='appt-stripe-blue'] { background: linear-gradient(180deg, #4b8fe0, #1f5fa8 55%, #123d70) !important; }
 #root [data-ui='cal-alert'] { animation: cal-pulse 2.2s ease-in-out infinite; }
 #root [data-ui='cal-day'], #root [data-ui='cal-day-on'] { transition: transform 0.2s var(--ease), background 0.2s, box-shadow 0.25s; cursor: pointer; }

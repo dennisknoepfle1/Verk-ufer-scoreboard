@@ -1,14 +1,21 @@
 /** Gemeinsamer Kalender: reine Regeln ohne App-Abhängigkeiten (testbar). */
 
-export type Role = 'seller' | 'admin' | 'dispo' | 'reception' | 'prep';
-export type Kind = 'verkauf' | 'auslieferung';
+export type Role = 'seller' | 'admin' | 'dispo' | 'reception' | 'prep' | 'buyer';
+export type Kind = 'verkauf' | 'auslieferung' | 'ankauf';
 export type Outcome = 'abgeschlossen' | 'nicht_abgeschlossen' | 'nicht_erschienen';
 
-export const ROLE_LABEL: Record<Role, string> = { seller: 'Verkäufer', admin: 'Admin', dispo: 'Dispo', reception: 'Empfang', prep: 'Bereitstellung' };
-export const KIND_LABEL: Record<Kind, string> = { verkauf: 'Verkaufstermin', auslieferung: 'Auslieferung' };
+export const ROLE_LABEL: Record<Role, string> = { seller: 'Verkäufer', admin: 'Admin', dispo: 'Dispo', reception: 'Empfang', prep: 'Bereitstellung', buyer: 'Einkäufer' };
+export const KIND_LABEL: Record<Kind, string> = { verkauf: 'Verkaufstermin', auslieferung: 'Auslieferung', ankauf: 'Ankaufstermin' };
+export const KIND_ICON: Record<Kind, string> = { verkauf: '🤝', auslieferung: '🚚', ankauf: '🔑' };
 export const OUTCOMES: { key: Outcome; label: string }[] = [
   { key: 'abgeschlossen', label: 'Abgeschlossen' },
   { key: 'nicht_abgeschlossen', label: 'Nicht abgeschlossen' },
+  { key: 'nicht_erschienen', label: 'Kunde nicht gekommen' },
+];
+/** Ergebnis beim Ankauf (Einkäufer): gleiche Werte, andere Worte; Grund freiwillig. */
+export const BUY_OUTCOMES: { key: Outcome; label: string }[] = [
+  { key: 'abgeschlossen', label: 'Angekauft' },
+  { key: 'nicht_abgeschlossen', label: 'Nicht angekauft' },
   { key: 'nicht_erschienen', label: 'Kunde nicht gekommen' },
 ];
 
@@ -42,6 +49,10 @@ export type Appointment = {
   walk_in?: boolean;
   /** Empfang hat den Verkäufer nochmal angepingt */
   nudge_at?: string | null;
+  /** Ankauf: Fahrzeug, das der Kunde uns verkaufen möchte */
+  offer_vehicle?: string | null;
+  /** Ankauf: Preisvorstellung des Kunden (optional) */
+  offer_price?: number | null;
   prequalified: boolean | null;
   partner_joins: boolean | null;
   trade_in: boolean | null;
@@ -75,7 +86,9 @@ export type Reminder = { id: number; appointment_id: number; remind_at: string; 
 /** Wer darf was im Kalender? (Die Datenbank prüft dasselbe verbindlich.) */
 export const canSeeAll = (role: Role) => role === 'admin' || role === 'dispo' || role === 'reception';
 export function canCreateKinds(role: Role): Kind[] {
-  if (role === 'admin') return ['verkauf', 'auslieferung'];
+  if (role === 'admin') return ['verkauf', 'auslieferung', 'ankauf'];
+  // Einkäufer legen eigene Ankaufstermine an (Dennis 07.12.).
+  if (role === 'buyer') return ['ankauf'];
   // Verkäufer legen nur Verkaufstermine an, Auslieferungen plant die Dispo (Dennis 04.12.).
   if (role === 'seller') return ['verkauf'];
   if (role === 'dispo') return ['auslieferung'];
@@ -83,12 +96,14 @@ export function canCreateKinds(role: Role): Kind[] {
 }
 /** Vorbereiten delegieren und Termin weitergeben: eigener Verkäufer (auch Auslieferungen) oder wer ihn ändern darf. */
 export function canManage(role: Role, userId: string, a: Pick<Appointment, 'kind' | 'seller_id'>) {
+  if (a.kind === 'ankauf') return false;
   return ((role === 'seller' || role === 'admin') && a.seller_id === userId) || canEdit(role, userId, a);
 }
 export function canEdit(role: Role, userId: string, a: Pick<Appointment, 'kind' | 'seller_id'>) {
   if (role === 'admin') return true;
   if (role === 'seller') return a.seller_id === userId && a.kind === 'verkauf';
   if (role === 'dispo') return a.kind === 'auslieferung';
+  if (role === 'buyer') return a.seller_id === userId && a.kind === 'ankauf';
   return false;
 }
 
@@ -120,6 +135,8 @@ export type Draft = {
   customer_name: string;
   phone: string;
   stock: string;
+  offer_vehicle: string;
+  offer_price: string;
   prequalified: boolean | null;
   partner_joins: boolean | null;
   trade_in: boolean | null;
@@ -139,6 +156,8 @@ export function emptyDraft(kind: Kind, sellerId: string, date: string): Draft {
     customer_name: '',
     phone: '',
     stock: '',
+    offer_vehicle: '',
+    offer_price: '',
     prequalified: null,
     partner_joins: null,
     trade_in: null,
@@ -160,6 +179,8 @@ export function draftOf(a: Appointment): Draft {
     customer_name: a.customer_name,
     phone: a.customer_phone ?? '',
     stock: a.stock_no ?? '',
+    offer_vehicle: a.offer_vehicle ?? '',
+    offer_price: a.offer_price == null ? '' : String(a.offer_price).replace('.', ','),
     prequalified: a.prequalified,
     partner_joins: a.partner_joins,
     trade_in: a.trade_in,
@@ -177,8 +198,8 @@ export function validateDraft(d: Draft): { error: string } | { row: Record<strin
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return { error: 'Bitte das Datum angeben.' };
   if (!/^\d{1,2}:\d{2}$/.test(d.time)) return { error: 'Bitte die Uhrzeit angeben.' };
   if (!d.customer_name.trim()) return { error: 'Bitte den Namen des Kunden angeben.' };
-  const stock = parseStockNo(d.stock);
-  if (!stock) return { error: 'Bitte die Bestandsnummer angeben, z. B. #164.' };
+  const stock = d.kind === 'ankauf' ? null : parseStockNo(d.stock);
+  if (d.kind !== 'ankauf' && !stock) return { error: 'Bitte die Bestandsnummer angeben, z. B. #164.' };
   const starts = new Date(`${d.date}T${d.time.padStart(5, '0')}:00`);
   if (Number.isNaN(starts.getTime())) return { error: 'Datum oder Uhrzeit stimmt nicht.' };
   const row: Record<string, unknown> = {
@@ -198,6 +219,13 @@ export function validateDraft(d: Draft): { error: string } | { row: Record<strin
     monthly_rate: null,
   };
   if (d.kind === 'auslieferung') return { row };
+  if (d.kind === 'ankauf') {
+    if (!d.offer_vehicle.trim()) return { error: 'Bitte angeben, welches Fahrzeug der Kunde verkaufen möchte.' };
+    const offer = parseAmount(d.offer_price);
+    if (Number.isNaN(offer)) return { error: 'Die Preisvorstellung ist keine gültige Zahl.' };
+    Object.assign(row, { offer_vehicle: d.offer_vehicle.trim(), offer_price: offer });
+    return { row };
+  }
 
   if (d.prequalified == null) return { error: 'Bitte angeben, ob der Kunde vorqualifiziert ist.' };
   if (d.partner_joins == null) return { error: 'Bitte angeben, ob Partner oder Partnerin mitkommt.' };
@@ -230,8 +258,8 @@ export function validateOutcome(outcome: Outcome | null, reason: string, categor
 }
 
 /** Fahrzeug für den Termin noch nicht vorbereitet (Bremsen frei + gewaschen), Termin steht noch an. */
-export const needsPrep = (a: Pick<Appointment, 'prepared_at' | 'outcome' | 'starts_at' | 'arrived_at'>, now = new Date()) =>
-  !a.prepared_at && !a.outcome && !a.arrived_at && new Date(a.starts_at).getTime() > now.getTime() - 30 * 60 * 1000;
+export const needsPrep = (a: Pick<Appointment, 'prepared_at' | 'outcome' | 'starts_at' | 'arrived_at'> & { kind?: Kind }, now = new Date()) =>
+  a.kind !== 'ankauf' && !a.prepared_at && !a.outcome && !a.arrived_at && new Date(a.starts_at).getTime() > now.getTime() - 30 * 60 * 1000;
 
 export type SellerStats = {
   seller_id: string;

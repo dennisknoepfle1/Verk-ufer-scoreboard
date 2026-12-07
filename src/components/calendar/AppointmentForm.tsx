@@ -38,6 +38,9 @@ export function AppointmentForm({
     setD((x) => ({ ...x, [k]: v }));
   };
   const sale = d.kind === 'verkauf';
+  const buy = d.kind === 'ankauf';
+  // Ankauf gehört einem Einkäufer, alles andere einem Verkäufer (Admin darf beides).
+  const owners = sellers.filter((p) => (buy ? p.role === 'buyer' : p.role !== 'buyer'));
 
   // Fahrzeug zur Bestandsnummer in Asana nachschlagen (kurz nach dem Tippen).
   const stock = parseStockNo(d.stock);
@@ -70,7 +73,7 @@ export function AppointmentForm({
     }
     setBusy(true);
     if (!conflicts) {
-      const c = await fetchConflicts(String(v.row.seller_id), String(v.row.stock_no), String(v.row.starts_at), id);
+      const c = await fetchConflicts(String(v.row.seller_id), String(v.row.stock_no ?? ''), String(v.row.starts_at), id);
       if (c.length > 0) {
         setBusy(false);
         setConflicts(c);
@@ -92,7 +95,10 @@ export function AppointmentForm({
 
   return (
     <Card>
-      {!id && kinds.length > 1 && <Choice label="Art des Termins" value={d.kind} options={kinds.map((k) => ({ key: k, label: KIND_LABEL[k] }))} onChange={(k) => set('kind', k)} />}
+      {!id && kinds.length > 1 && <Choice label="Art des Termins" value={d.kind} options={kinds.map((k) => ({ key: k, label: KIND_LABEL[k] }))} onChange={(k) => {
+            set('kind', k);
+            if (sellers.length > 0 && (k === 'ankauf') !== buy) set('seller_id', '');
+          }} />}
 
       {sale && (
         <YesNo
@@ -104,8 +110,9 @@ export function AppointmentForm({
       )}
 
       {sellers.length > 0 && (
-        <Choice label="Verkäufer" value={d.seller_id || null} options={sellers.map((p) => ({ key: p.id, label: p.full_name || 'Ohne Namen' }))} onChange={(v) => set('seller_id', v)} />
+        <Choice label={buy ? 'Einkäufer' : 'Verkäufer'} value={d.seller_id || null} options={owners.map((p) => ({ key: p.id, label: p.full_name || 'Ohne Namen' }))} onChange={(v) => set('seller_id', v)} />
       )}
+      {sellers.length > 0 && buy && owners.length === 0 && <Muted>Noch kein freigegebener Einkäufer. Freigeben unter Team und Ziele.</Muted>}
 
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
         <DateTimeField label="Datum" type="date" value={d.date} onChange={(v) => set('date', v)} />
@@ -115,6 +122,14 @@ export function AppointmentForm({
       <Field label="Name des Kunden" placeholder="Vor- und Nachname" value={d.customer_name} onChangeText={(v) => set('customer_name', v)} autoCapitalize="words" />
       <Field label="Telefonnummer (optional)" placeholder="Für Rückfragen, z. B. wenn der Kunde zu spät ist" value={d.phone} onChangeText={(v) => set('phone', v)} keyboardType="phone-pad" />
 
+      {buy && (
+        <>
+          <Field label="Fahrzeug des Kunden (Pflicht)" placeholder="z. B. VW Golf 7 GTI, 2018, 85.000 km" value={d.offer_vehicle} onChangeText={(v) => set('offer_vehicle', v)} />
+          <Field label="Preisvorstellung (€, optional)" keyboardType="decimal-pad" placeholder="z. B. 12.500" value={d.offer_price} onChangeText={(v) => set('offer_price', v)} />
+        </>
+      )}
+
+      {!buy && (
       <View style={{ gap: 4 }}>
         <Field label="Fahrzeug (Bestandsnummer)" placeholder="#164" value={d.stock} onChangeText={(v) => set('stock', v)} keyboardType="numbers-and-punctuation" />
         {stock && matches && matches.length === 0 && <Text style={styles.hint}>In Asana nicht gefunden. Bitte Nummer prüfen (speichern geht trotzdem).</Text>}
@@ -132,6 +147,7 @@ export function AppointmentForm({
           </View>
         )}
       </View>
+      )}
 
       {sale && (
         <>

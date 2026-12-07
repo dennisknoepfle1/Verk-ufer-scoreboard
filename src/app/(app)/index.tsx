@@ -40,6 +40,8 @@ export default function Scoreboard() {
   if (profile?.role === 'dispo') return <Redirect href="/kalender" />;
   if (profile?.role === 'reception') return <Redirect href="/empfang" />;
   if (profile?.role === 'prep') return <Redirect href="/bereitstellen" />;
+  // Einkäufer arbeiten mit ihren Ankaufsterminen im Kalender.
+  if (profile?.role === 'buyer') return <Redirect href="/kalender" />;
   const pendingBox = pending.length > 0 && (
     <View style={styles.pending} {...ui('card')}>
           <Text style={styles.pendingTitle}>

@@ -22,20 +22,20 @@ export default function NeuerTermin() {
         <Notice>Du kannst Termine nur ansehen.</Notice>
       </Screen>
     );
-  if (role !== 'seller' && !people) return <Loading />;
+  if (role !== 'seller' && role !== 'buyer' && !people) return <Loading />;
 
   const kind: Kind = kinds.includes(art as Kind) ? (art as Kind) : kinds[0];
   // Admin und Dispo wählen den Verkäufer aus, Verkäufer tragen immer für sich selbst ein.
-  const sellers = role === 'seller' ? [] : (people ?? []).filter((p) => p.role === 'seller' || (role === 'admin' && p.role === 'admin'));
+  const sellers = role === 'seller' || role === 'buyer' ? [] : (people ?? []).filter((p) => p.role === 'seller' || p.role === 'buyer' || (role === 'admin' && p.role === 'admin'));
   const date = /^\d{4}-\d{2}-\d{2}$/.test(datum ?? '') ? (datum as string) : isoDate(new Date());
   const back = () => (router.canGoBack() ? router.back() : router.replace('/kalender'));
 
   return (
     <Screen>
       <CalendarTopBar />
-      <H1>{kind === 'auslieferung' ? 'Auslieferung eintragen' : 'Verkaufstermin eintragen'}</H1>
+      <H1>{kind === 'auslieferung' ? 'Auslieferung eintragen' : kind === 'ankauf' ? 'Ankaufstermin eintragen' : 'Verkaufstermin eintragen'}</H1>
       <AppointmentForm
-        initial={{ ...emptyDraft(kind, role === 'seller' ? profile.id : '', date), customer_name: typeof kunde === 'string' ? kunde.slice(0, 120) : '', stock: typeof nr === 'string' ? nr.slice(0, 7) : '' }}
+        initial={{ ...emptyDraft(kind, role === 'seller' || role === 'buyer' ? profile.id : '', date), customer_name: typeof kunde === 'string' ? kunde.slice(0, 120) : '', stock: typeof nr === 'string' ? nr.slice(0, 7) : '' }}
         kinds={kinds}
         sellers={sellers}
         onSaved={(id) => router.replace(`/kalender/${id}`)}
