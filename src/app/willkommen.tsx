@@ -106,6 +106,8 @@ function useKiosk() {
  * Nur Anzeige (Dennis 05.12.): Begrüßung, „Als Nächstes“, Fahrzeugübergaben und Termine des Tages, Laufband.
  * „Kunde ist da“ meldet weiter der Empfang. Effekte (Licht, Glas, Bewegung) kommen aus design.css (data-ui="wl-…").
  */
+const K_MIN = 0.45;
+
 export default function Willkommen() {
   const token = useToken();
   const { width, height } = useWindowDimensions();
@@ -145,7 +147,7 @@ export default function Willkommen() {
   const deliveries = rest.filter((i) => i.kind === 'auslieferung');
   // Verkaufs- und Ankaufstermine zusammen; das Terminal zeigt nur den Namen (Dennis 07.12.).
   const sales = rest.filter((i) => i.kind !== 'auslieferung');
-  // Viele Termine (Dennis 08.12.): Begrüßung und Zähler nebeneinander; Termine je eine Zeile über die volle Breite
+  // Viele Termine (Dennis 08.12.): Termine je eine Zeile über die volle Breite
   // (Dennis: lieber ein Termin pro Zeile, dafür groß).
   const dense = rest.length >= 3;
 
@@ -162,11 +164,14 @@ export default function Willkommen() {
   // Nur auf eine frische Messung reagieren (nicht auf eine alte Höhe nach einem Neustart von k).
   const measure = (h: number) => {
     setNatural(h);
-    if (avail > 0 && h > avail + 1) setK((v) => (v > 0.55 ? Math.max(0.55, (v * avail) / h - 0.005) : v));
+    if (avail > 0 && h > avail + 1) setK((v) => (v > K_MIN ? Math.max(K_MIN, (v * avail) / h - 0.005) : v));
   };
-  const s = base * k;
+  // g: Kopf, Begrüßung und Zähler bleiben immer in voller Größe; s: Termine, passen sich an.
+  // Erst werden die Termine kleiner (bis 0,6); reicht das nicht, gibt auch die Begrüßung etwas nach (bis 75 %).
+  const g = base * Math.min(1, Math.max(0.75, k / 0.6));
+  const s = base * Math.max(0.6, k);
   // Reicht auch k nicht, wird als letzter Ausweg das Ganze verkleinert.
-  const fit = k <= 0.55 && avail > 0 && natural > avail ? avail / natural : 1;
+  const fit = k <= K_MIN && avail > 0 && natural > avail ? avail / natural : 1;
   const rs = s;
   const bn = berlin(now);
   const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;
@@ -198,41 +203,38 @@ export default function Willkommen() {
       >
         {/* Kopf */}
         <View style={styles.head}>
-          <View style={[styles.plate, { borderRadius: 14 * s, paddingVertical: 10 * s, paddingHorizontal: 14 * s }]} {...web('wl-plate')}>
-            <Image source={logo} accessibilityLabel="Autowelt Prusseit" style={{ height: 40 * s, width: (40 * s * 280) / 80 }} resizeMode="contain" />
+          <View style={[styles.plate, { borderRadius: 14 * g, paddingVertical: 10 * g, paddingHorizontal: 14 * g }]} {...web('wl-plate')}>
+            <Image source={logo} accessibilityLabel="Autowelt Prusseit" style={{ height: 40 * g, width: (40 * g * 280) / 80 }} resizeMode="contain" />
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={[styles.clock, { fontSize: 64 * s, lineHeight: 68 * s }]}>
+            <Text style={[styles.clock, { fontSize: 64 * g, lineHeight: 68 * g }]}>
               {two(bn.h)}
               <Text style={styles.colon} {...web('wl-colon')}>
                 :
               </Text>
               {two(bn.m)}
             </Text>
-            <Text style={[styles.date, { fontSize: 13 * s, letterSpacing: 1.6 * s }]}>{dateText.toUpperCase()}</Text>
+            <Text style={[styles.date, { fontSize: 13 * g, letterSpacing: 1.6 * g }]}>{dateText.toUpperCase()}</Text>
           </View>
         </View>
 
-        {/* Begrüßung (bei vielen Terminen kompakt, Zähler rechts daneben) */}
-        <View style={dense ? [styles.sellerRow, { gap: 18 * s, marginTop: 4 * s }] : undefined}>
-        <View style={[{ marginTop: dense ? 0 : 10 * s }, dense && { flex: 1 }]} {...web('wl-in')}>
-          <View style={[styles.kickerRow, { gap: 12 * s, marginBottom: 10 * s }]}>
-            <View style={[styles.kickerLine, { width: 44 * s, height: 3 * s }]} {...web('wl-kicker-line')} />
-            <Text style={[styles.kicker, { fontSize: 13 * s, letterSpacing: 4 * s }]}>AUTOWELT PRUSSEIT</Text>
+        {/* Begrüßung und Zähler immer groß, unabhängig von der Terminzahl (Dennis 08.12.: fällt Kunden sofort auf) */}
+        <View style={{ marginTop: 10 * g }} {...web('wl-in')}>
+          <View style={[styles.kickerRow, { gap: 12 * g, marginBottom: 10 * g }]}>
+            <View style={[styles.kickerLine, { width: 44 * g, height: 3 * g }]} {...web('wl-kicker-line')} />
+            <Text style={[styles.kicker, { fontSize: 13 * g, letterSpacing: 4 * g }]}>AUTOWELT PRUSSEIT</Text>
           </View>
-          <Text style={[styles.helloThin, { fontSize: (dense ? 44 : 60) * s, lineHeight: (dense ? 48 : 64) * s }]}>{hello1}</Text>
-          <Text style={[styles.helloBold, { fontSize: (dense ? 44 : 60) * s, lineHeight: (dense ? 52 : 68) * s, letterSpacing: -(dense ? 1.6 : 3) * Math.min(s, 1.5) }]} {...web('wl-hello')}>
+          <Text style={[styles.helloThin, { fontSize: 60 * g, lineHeight: 64 * g }]}>{hello1}</Text>
+          <Text style={[styles.helloBold, { fontSize: 60 * g, lineHeight: 68 * g }]} {...web('wl-hello')}>
             {hello2}
             <Text style={{ color: RED }}>.</Text>
           </Text>
           {!dense && (
-            <Text style={[styles.sub, { fontSize: 17 * s, lineHeight: 25 * s, marginTop: 8 * s }]}>Schön, dass Sie da sind. Ihr persönlicher Ansprechpartner ist gleich für Sie da.</Text>
+            <Text style={[styles.sub, { fontSize: 17 * g, lineHeight: 25 * g, marginTop: 8 * g }]}>Schön, dass Sie da sind. Ihr persönlicher Ansprechpartner ist gleich für Sie da.</Text>
           )}
         </View>
-        {dense && sold !== null && <SoldTile n={sold} s={s} />}
-        </View>
 
-        {!dense && sold !== null && <SoldBanner n={sold} s={s} />}
+        {sold !== null && <SoldBanner n={sold} s={g} />}
 
         {failed === 'link' && (
           <Glass s={s}>
@@ -425,20 +427,6 @@ function SoldBanner({ n, s }: { n: number; s: number }) {
         </View>
         <Text style={[styles.soldText, { fontSize: 26 * s, lineHeight: 31 * s }]}>{n === 1 ? 'Fahrzeug verkauft' : 'Fahrzeuge verkauft'}</Text>
       </View>
-    </View>
-  );
-}
-
-/** Zähler als Kachel rechts neben der Begrüßung (viele Termine). */
-function SoldTile({ n, s }: { n: number; s: number }) {
-  return (
-    <View style={[styles.sold, { flexDirection: 'column', alignItems: 'flex-start', borderRadius: 24 * s, paddingVertical: 14 * s, paddingHorizontal: 20 * s, gap: 2 * s, minWidth: 190 * s }]} {...web('wl-sold')}>
-      <View style={[styles.sellerRow, { gap: 8 * s }]}>
-        <View style={[styles.liveDot, { width: 9 * s, height: 9 * s, borderRadius: 5 * s }]} {...web('wl-pulse')} />
-        <Text style={[styles.cardKicker, { fontSize: 12 * s, letterSpacing: 3 * s }]}>🔥 HEUTE BEREITS</Text>
-      </View>
-      <Text style={[styles.soldNum, { fontSize: 84 * s, lineHeight: 88 * s }]}>{n}</Text>
-      <Text style={[styles.soldText, { fontSize: 20 * s, lineHeight: 24 * s }]}>{n === 1 ? 'Fahrzeug verkauft' : 'Fahrzeuge verkauft'}</Text>
     </View>
   );
 }
