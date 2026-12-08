@@ -100,6 +100,24 @@ export default function Buero() {
     return () => clearTimeout(t);
   }, [meetingOn]);
   const meeting = ansicht === 'meeting' || meetingOn;
+  // Mauszeiger nur zeigen, wenn die Maus bewegt wird; nach 4 Sekunden Ruhe wieder weg (Bildschirm bleibt sauber).
+  const [mouse, setMouse] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const move = () => {
+      setMouse(true);
+      clearTimeout(t);
+      t = setTimeout(() => setMouse(false), 4000);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mousedown', move);
+    return () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mousedown', move);
+      clearTimeout(t);
+    };
+  }, []);
   const [party, setParty] = useState<CelebrationInfo | null>(
     probe ? { key: 'probe', name: 'Max Mustermann', vehicle: 'VW Golf 8 Life' } : null,
   );
@@ -163,7 +181,7 @@ export default function Buero() {
   const [titleThin, titleBold] = meeting ? ['Verkäufer-', 'Meeting'] : view === 'rennen' ? ['Monats-', 'Rennen'] : view === 'einkauf' ? ['Einkäufer-', 'Rangliste'] : ['Verkäufer-', 'Rangliste'];
 
   return (
-    <View style={[styles.root, { padding: 30 * s, gap: 16 * s }]} {...ui('tv wl-root')}>
+    <View style={[styles.root, { padding: 30 * s, gap: 16 * s }]} {...ui(`tv wl-root${mouse ? ' bt-mouse' : ''}`)}>
       {/* Lichtstimmung wie am Willkommensterminal */}
       <View style={[styles.glow, { width: 900 * s, height: 900 * s, borderRadius: 450 * s, top: -420 * s, left: -260 * s }]} {...ui('wl-glow-a')} />
       <View style={[styles.glow, { width: 800 * s, height: 800 * s, borderRadius: 400 * s, bottom: -420 * s, right: -200 * s }]} {...ui('wl-glow-c')} />
