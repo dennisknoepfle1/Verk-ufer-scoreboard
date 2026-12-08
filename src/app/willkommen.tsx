@@ -145,8 +145,8 @@ export default function Willkommen() {
   const deliveries = rest.filter((i) => i.kind === 'auslieferung');
   // Verkaufs- und Ankaufstermine zusammen; das Terminal zeigt nur den Namen (Dennis 07.12.).
   const sales = rest.filter((i) => i.kind !== 'auslieferung');
-  // Viele Termine (Dennis 08.12.): Begrüßung und Zähler nebeneinander, Termine zweispaltig, damit die volle
-  // Breite genutzt wird und die Schrift groß bleibt.
+  // Viele Termine (Dennis 08.12.): Begrüßung und Zähler nebeneinander; Termine je eine Zeile über die volle Breite
+  // (Dennis: lieber ein Termin pro Zeile, dafür groß).
   const dense = rest.length >= 3;
 
   // Nicht interaktiv und ohne Scrollen (Dennis 05.12.: oben abgeschnitten): Passt der Inhalt nicht auf den
@@ -247,22 +247,18 @@ export default function Willkommen() {
         {deliveries.length > 0 && (
           <View style={{ gap: 12 * rs }}>
             <Section s={s} title="Heute ist Übergabe" gold />
-            {dense ? (
-              <Grid s={s} items={deliveries} render={(i, n) => <Tile key={i.id} i={i} s={s} now={now} n={n} />} />
-            ) : (
-              deliveries.map((i, n) => <Row key={i.id} i={i} s={rs} now={now} n={n} />)
-            )}
+            {deliveries.map((i, n) => (
+              <Row key={i.id} i={i} s={rs} now={now} n={n} />
+            ))}
           </View>
         )}
 
         {sales.length > 0 && (
           <View style={{ gap: 12 * rs }}>
             <Section s={s} title={next ? 'Weitere Termine heute' : 'Termine heute'} />
-            {dense ? (
-              <Grid s={s} items={sales} render={(i, n) => <Tile key={i.id} i={i} s={s} now={now} n={n + deliveries.length} />} />
-            ) : (
-              sales.map((i, n) => <Row key={i.id} i={i} s={rs} now={now} n={n + deliveries.length} />)
-            )}
+            {sales.map((i, n) => (
+              <Row key={i.id} i={i} s={rs} now={now} n={n + deliveries.length} />
+            ))}
           </View>
         )}
 
@@ -443,72 +439,6 @@ function SoldTile({ n, s }: { n: number; s: number }) {
       </View>
       <Text style={[styles.soldNum, { fontSize: 84 * s, lineHeight: 88 * s }]}>{n}</Text>
       <Text style={[styles.soldText, { fontSize: 20 * s, lineHeight: 24 * s }]}>{n === 1 ? 'Fahrzeug verkauft' : 'Fahrzeuge verkauft'}</Text>
-    </View>
-  );
-}
-
-/** Zwei Spalten, Reihenfolge zeilenweise (links, rechts, links …). */
-function Grid({ s, items, render }: { s: number; items: WelcomeItem[]; render: (i: WelcomeItem, n: number) => React.ReactNode }) {
-  const rows: WelcomeItem[][] = [];
-  for (let n = 0; n < items.length; n += 2) rows.push(items.slice(n, n + 2));
-  return (
-    <View style={{ gap: 12 * s }}>
-      {rows.map((r, y) => (
-        <View key={y} style={{ flexDirection: 'row', gap: 12 * s }}>
-          {r.map((i, x) => (
-            <View key={i.id} style={{ flex: 1 }}>
-              {render(i, y * 2 + x)}
-            </View>
-          ))}
-          {r.length === 1 && <View style={{ flex: 1 }} />}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** Kompakte Termin-Kachel für die zweispaltige Ansicht. */
-function Tile({ i, s, now, n }: { i: WelcomeItem; s: number; now: Date; n: number }) {
-  const t = new Date(i.starts_at);
-  const delivery = i.kind === 'auslieferung';
-  const until = untilLabel(Math.round((t.getTime() - now.getTime()) / 60000));
-  return (
-    <View
-      accessibilityLabel={`${hhmm(t)} Uhr ${i.guest ?? ''} bei ${i.seller_name ?? ''}`}
-      style={[styles.row, delivery && styles.rowGold, { flex: 1, flexDirection: 'column', alignItems: 'stretch', borderRadius: 22 * s, paddingVertical: 14 * s, paddingHorizontal: 18 * s, gap: 6 * s }]}
-      {...web(`${delivery ? 'wl-row-gold' : 'wl-row'} wl-d${Math.min(n, 9)}`)}
-    >
-      <View style={[styles.featTop, { gap: 8 * s }]}>
-        <Text style={[styles.rowTime, delivery && { color: GOLD }, { fontSize: 34 * s, lineHeight: 38 * s }]}>
-          {hhmm(t)}
-          <Text style={[styles.featUhr, { fontSize: 11 * s, letterSpacing: 2 * s }]}> UHR</Text>
-        </Text>
-        {i.arrived ? (
-          <View style={[styles.here, { borderRadius: 99, paddingVertical: 5 * s, paddingHorizontal: 10 * s }]}>
-            <Text style={[styles.hereText, { fontSize: 13 * s }]}>✓ Im Haus</Text>
-          </View>
-        ) : until ? (
-          <View style={[styles.soon, delivery && { borderColor: GOLD }, { borderRadius: 99, paddingVertical: 5 * s, paddingHorizontal: 10 * s }]}>
-            <Text style={[styles.soonText, delivery && { color: GOLD }, { fontSize: 13 * s }]}>{until}</Text>
-          </View>
-        ) : null}
-      </View>
-      {i.guest ? (
-        <Text style={[styles.rowGuest, { fontSize: 23 * s, lineHeight: 28 * s }]} numberOfLines={1}>
-          {i.guest}
-        </Text>
-      ) : null}
-      {delivery && i.vehicle ? (
-        <Text style={[styles.vehicle, { fontSize: 15 * s }]} numberOfLines={1}>
-          🔑 Ihr neuer {i.vehicle}
-        </Text>
-      ) : null}
-      <View style={[styles.sellerRow, { gap: 8 * s }]}>
-        <Avatar id={i.seller_id} name={i.seller_name ?? '?'} size={24 * s} />
-        <Text style={[styles.rowSeller, { fontSize: 15 * s }]} numberOfLines={1}>
-          {i.seller_name ?? 'Unser Team'}
-        </Text>
-      </View>
     </View>
   );
 }
