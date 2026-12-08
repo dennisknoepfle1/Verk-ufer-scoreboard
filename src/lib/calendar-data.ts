@@ -256,3 +256,11 @@ export async function walkIn(name: string, interest: string, phone: string, sell
   const r = (data as { id: number; seller_id: string; seller_name: string }[] | null)?.[0];
   return { error: null, sellerName: r?.seller_name ?? '' };
 }
+
+/** Erinnerungen (Nachfassen) zu mehreren Terminen, z. B. für das Verkäufermeeting. */
+export async function fetchRemindersFor(ids: number[]): Promise<Reminder[]> {
+  if (!ids.length) return [];
+  const { data, error } = await supabase.from('appointment_reminders').select('id, appointment_id, remind_at, note, sent_at').in('appointment_id', ids).order('remind_at');
+  if (error) throw error;
+  return (data ?? []) as Reminder[];
+}

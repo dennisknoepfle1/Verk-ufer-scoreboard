@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 
+import { BueroMeeting } from '@/components/BueroMeeting';
 import { BueroToday } from '@/components/BueroToday';
 
 import { Celebration, type CelebrationInfo } from '@/components/Celebration';
@@ -90,6 +91,15 @@ export default function Buero() {
     const t = setInterval(() => setView((v) => order[(order.indexOf(v) + 1) % order.length]), ROTATE_MS);
     return () => clearInterval(t);
   }, [pinned, hasBuyers]);
+  // Verkäufermeeting (Dennis 08.12.): kleiner Knopf oben schaltet um; ?ansicht=meeting hält die Ansicht fest.
+  // Nach 90 Minuten geht der Bildschirm von selbst zurück zur Rangliste, falls niemand zurückschaltet.
+  const [meetingOn, setMeetingOn] = useState(false);
+  useEffect(() => {
+    if (!meetingOn) return;
+    const t = setTimeout(() => setMeetingOn(false), 90 * 60_000);
+    return () => clearTimeout(t);
+  }, [meetingOn]);
+  const meeting = ansicht === 'meeting' || meetingOn;
   const [party, setParty] = useState<CelebrationInfo | null>(
     probe ? { key: 'probe', name: 'Max Mustermann', vehicle: 'VW Golf 8 Life' } : null,
   );
@@ -150,7 +160,7 @@ export default function Buero() {
   const two = (n: number) => String(n).padStart(2, '0');
   // Heutige Termine rechts (Dennis 08.12.), nicht bei der Einkäufer-Ansicht.
   const side = view !== 'einkauf';
-  const [titleThin, titleBold] = view === 'rennen' ? ['Monats-', 'Rennen'] : view === 'einkauf' ? ['Einkäufer-', 'Rangliste'] : ['Verkäufer-', 'Rangliste'];
+  const [titleThin, titleBold] = meeting ? ['Verkäufer-', 'Meeting'] : view === 'rennen' ? ['Monats-', 'Rennen'] : view === 'einkauf' ? ['Einkäufer-', 'Rangliste'] : ['Verkäufer-', 'Rangliste'];
 
   return (
     <View style={[styles.root, { padding: 30 * s, gap: 16 * s }]} {...ui('tv wl-root')}>
@@ -167,8 +177,9 @@ export default function Buero() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * s }}>
               <View style={{ width: 34 * s, height: 3 * s, backgroundColor: tv.accent, borderRadius: 2 }} {...ui('wl-kicker-line')} />
               <Text style={[styles.kicker, { fontSize: 13 * s, letterSpacing: 4 * s }]}>
-                {view === 'rennen' ? 'ZIELLINIE = MONATSZIEL · ' : view === 'einkauf' ? 'LAUT ASANA · ' : 'AUTOWELT PRUSSEIT · '}
-                {monthLabel(month).toUpperCase()}
+                {meeting
+                  ? 'BRIEFING · VORTAG & ANSTEHENDE TERMINE'
+                  : `${view === 'rennen' ? 'ZIELLINIE = MONATSZIEL · ' : view === 'einkauf' ? 'LAUT ASANA · ' : 'AUTOWELT PRUSSEIT · '}${monthLabel(month).toUpperCase()}`}
               </Text>
             </View>
             <Text style={[styles.titleThin, { fontSize: 46 * s, lineHeight: 52 * s }]} numberOfLines={1}>
@@ -180,6 +191,18 @@ export default function Buero() {
             </Text>
           </View>
         </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 22 * s }}>
+        {ansicht !== 'meeting' && (
+          <Pressable
+            onPress={() => setMeetingOn((m) => !m)}
+            accessibilityRole="button"
+            accessibilityLabel={meeting ? 'Zurück zur Rangliste' : 'Ansicht für das Verkäufermeeting'}
+            style={[styles.meetBtn, meeting && styles.meetBtnOn, { borderRadius: 99, paddingVertical: 7 * s, paddingHorizontal: 14 * s }]}
+            {...ui('bt-meet')}
+          >
+            <Text style={[styles.meetText, { fontSize: 13 * s, letterSpacing: 1.5 * s }]}>{meeting ? '← RANGLISTE' : '👥 MEETING'}</Text>
+          </Pressable>
+        )}
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={[styles.clock, { fontSize: 58 * s, lineHeight: 62 * s }]}>
             {two(bt.h)}
@@ -192,7 +215,12 @@ export default function Buero() {
             {clock.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Berlin' }).toUpperCase()}
           </Text>
         </View>
+        </View>
       </View>
+      {meeting ? (
+        <BueroMeeting s={s} />
+      ) : (
+      <>
       {view !== 'einkauf' && teamTarget > 0 && (
         <View style={[styles.team, { borderRadius: 20 * s, paddingVertical: 12 * s, paddingHorizontal: 22 * s, gap: 22 * s }]} {...ui('bt-team')}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * s }}>
@@ -292,6 +320,8 @@ export default function Buero() {
         </View>
       )}
       </View>
+      </>
+      )}
       {party && <Celebration info={party} onDone={endParty} scale={s} />}
     </View>
   );
@@ -324,5 +354,8 @@ const styles = StyleSheet.create({
   rowLead: { borderColor: 'rgba(233,185,73,0.45)', backgroundColor: 'rgba(233,185,73,0.06)' },
   teamTrack: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 6, overflow: 'hidden' },
   teamFill: { height: '100%', backgroundColor: tv.accent, borderRadius: 6 },
+  meetBtn: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'rgba(255,255,255,0.06)' },
+  meetBtnOn: { borderColor: 'rgba(227,6,20,0.7)', backgroundColor: 'rgba(227,6,20,0.18)' },
+  meetText: { color: 'rgba(255,255,255,0.85)', fontWeight: '800' },
   foot: { borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
 });
