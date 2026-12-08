@@ -554,3 +554,11 @@
 }
 @keyframes wl-confetti { to { background-position: 10px 640px, 70px 720px, 30px 610px, 110px 860px; } }
 @keyframes wl-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Büro-Anzeige im Terminal-Look (Dennis 08.12.): Teamziel als feine Glaskarte mit rotem Schimmer. */
+#root [data-ui~='bt-team'] {
+  background: linear-gradient(90deg, rgba(227,6,20,0.16), rgba(227,6,20,0.04)) !important;
+  box-shadow: 0 20px 60px -30px rgba(227,6,20,0.8);
+  animation: wl-rise .9s cubic-bezier(.2,.8,.2,1) both;
+}
+#root [data-ui~='bt-panel'] { box-shadow: 0 30px 80px -40px rgba(0,0,0,0.8); animation: wl-rise 1s .2s cubic-bezier(.2,.8,.2,1) both; }
