@@ -194,15 +194,17 @@ export default function Buero() {
         </View>
       </View>
       {view !== 'einkauf' && teamTarget > 0 && (
-        <View style={[styles.team, { paddingVertical: 12 * s, paddingHorizontal: 18 * s, gap: 20 * s }]} {...ui('team')}>
-          <Text style={[styles.teamLabel, { fontSize: 24 * s }]}>TEAMZIEL</Text>
-          <View style={[styles.teamTrack, { flex: 1, height: 22 * s }]}>
-            <View style={[styles.teamFill, { width: `${Math.min(100, teamPct)}%` }]} {...ui('team-fill')} />
+        <View style={[styles.team, { borderRadius: 20 * s, paddingVertical: 12 * s, paddingHorizontal: 22 * s, gap: 22 * s }]} {...ui('bt-team')}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * s }}>
+            <View style={{ width: 9 * s, height: 9 * s, borderRadius: 5 * s, backgroundColor: tv.accent }} {...ui('wl-pulse')} />
+            <Text style={[styles.teamLabel, { fontSize: 13 * s, letterSpacing: 4 * s }]}>TEAMZIEL</Text>
           </View>
-          <Text style={[styles.cell, { fontSize: 30 * s }]}>
+          <View style={[styles.teamTrack, { flex: 1, height: 8 * s }]}>
+            <View style={[styles.teamFill, { width: `${Math.min(100, teamPct)}%` }]} {...ui('tv-fill')} />
+          </View>
+          <Text style={[styles.thinNum, { fontSize: 40 * s, lineHeight: 44 * s }]}>
             {team?.vehicles ?? 0}
-            <Text style={{ color: '#ffffffb3' }}> / {teamTarget} Fahrzeuge</Text>
-            {teamPct >= 100 ? <Text> ✓</Text> : null}
+            <Text style={[styles.unit, { fontSize: 18 * s }]}> / {teamTarget} Fahrzeuge{teamPct >= 100 ? ' ✓' : ''}</Text>
           </Text>
         </View>
       )}
@@ -230,31 +232,39 @@ export default function Buero() {
       ) : (
       <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', }} onLayout={onList}>
         <View style={{ gap: 8 * k }} onLayout={onContent}>
-        {rows.map((r) => {
+        {rows.map((r, n) => {
           const reached = r.target_vehicles != null && r.target_vehicles > 0 && r.vehicles >= r.target_vehicles;
+          const lead = r.rank === 1;
           return (
-            <View key={r.seller_id} style={[styles.row, { paddingVertical: 10 * k, paddingHorizontal: 14 * k, gap: 14 * k }]} {...ui(r.rank === 1 ? 'tv-lead' : 'tv-row')}>
-              <Text style={[styles.cell, { width: 56 * k, fontSize: 32 * k, color: podium[r.rank - 1] ?? tv.fg, textAlign: 'center' }]}>{r.rank}</Text>
-              <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
-                <Text style={[styles.cell, { flexShrink: 1, fontSize: 29 * k }]} numberOfLines={1}>
-                  {r.full_name}
-                </Text>
-                {icons[r.seller_id] ? <Text style={{ fontSize: 22 * k, flexShrink: 0 }} numberOfLines={1}>{icons[r.seller_id]}</Text> : null}
+            <View
+              key={r.seller_id}
+              style={[styles.row, lead && styles.rowLead, { borderRadius: 18 * k, paddingVertical: 9 * k, paddingHorizontal: 18 * k, gap: 18 * k }]}
+              {...ui(`${lead ? 'wl-row-gold' : 'wl-row'} wl-d${Math.min(n, 9)}`)}
+            >
+              <Text style={[styles.rank, { width: 44 * k, fontSize: 40 * k, lineHeight: 46 * k, color: podium[r.rank - 1] ?? 'rgba(255,255,255,0.75)' }]}>{r.rank}</Text>
+              <View style={[styles.rowLine, lead && { backgroundColor: 'rgba(233,185,73,0.45)' }, { height: 44 * k }]} />
+              <View style={{ flex: 1, minWidth: 0, gap: 7 * k }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+                  <Text style={[styles.name, { flexShrink: 1, fontSize: 27 * k }]} numberOfLines={1}>
+                    {r.full_name}
+                  </Text>
+                  {icons[r.seller_id] ? <Text style={{ fontSize: 20 * k, flexShrink: 0 }} numberOfLines={1}>{icons[r.seller_id]}</Text> : null}
+                  {anyRating && ratings[r.seller_id] ? (
+                    <Text style={{ color: tv.gold, fontSize: 16 * k, fontWeight: '700', flexShrink: 0 }}>{stars(ratings[r.seller_id]?.avg ?? null)}</Text>
+                  ) : null}
+                </View>
+                <View style={[styles.track, { height: 5 * k, maxWidth: 360 * k }]}>
+                  <View style={[styles.fill, { width: `${rankBarShare(r.vehicles, r.target_vehicles, max) * 100}%` }]} {...ui('tv-fill')} />
+                </View>
               </View>
-              <View style={[styles.track, { width: 120 * k, height: 14 * k }]}>
-                <View style={[styles.fill, { width: `${rankBarShare(r.vehicles, r.target_vehicles, max) * 100}%` }]} {...ui('tv-fill')} />
-              </View>
-              <Text style={[styles.cell, { width: 110 * k, fontSize: 30 * k, textAlign: 'right' }]}>
-                {r.vehicles}
-                {r.target_vehicles ? <Text style={{ color: tv.muted }}>/{r.target_vehicles}</Text> : null}
-                {reached ? <Text style={{ color: tv.good }}> ✓</Text> : null}
-              </Text>
-              {anyRating && (
-                <Text style={[styles.cell, { width: 76 * k, fontSize: 22 * k, textAlign: 'right', color: ratings[r.seller_id] ? tv.gold : tv.track }]}>
-                  {stars(ratings[r.seller_id]?.avg ?? null)}
+              <View style={{ alignItems: 'flex-end', minWidth: 150 * k }}>
+                <Text style={[styles.thinNum, lead && { color: tv.gold }, { fontSize: 42 * k, lineHeight: 46 * k }]}>
+                  {r.vehicles}
+                  {r.target_vehicles ? <Text style={[styles.unit, { fontSize: 20 * k }]}> / {r.target_vehicles}</Text> : null}
+                  {reached ? <Text style={{ color: tv.good, fontSize: 22 * k }}> ✓</Text> : null}
                 </Text>
-              )}
-              <Text style={[styles.cell, styles.muted, { width: 128 * k, fontSize: 24 * k, textAlign: 'right' }]}>{eur(r.commission)}</Text>
+                <Text style={[styles.money, { fontSize: 14 * k, letterSpacing: 1.5 * k }]}>{eur(r.commission)}</Text>
+              </View>
             </View>
           );
         })}
@@ -301,13 +311,20 @@ const styles = StyleSheet.create({
   logoPlate: { backgroundColor: '#fff' },
   title: { color: tv.fg, fontWeight: '900', letterSpacing: -1.5 },
   muted: { color: tv.muted },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: tv.row, borderRadius: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 8 },
   cell: { color: tv.fg, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  track: { backgroundColor: tv.track, borderRadius: 7, overflow: 'hidden' },
+  track: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 7, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: tv.accent, borderRadius: 7 },
-  team: { flexDirection: 'row', alignItems: 'center', backgroundColor: tv.accent, borderRadius: 8 },
-  teamLabel: { color: '#fff', fontWeight: '800', letterSpacing: 2 },
-  teamTrack: { backgroundColor: '#00000040', borderRadius: 11, overflow: 'hidden' },
-  teamFill: { height: '100%', backgroundColor: '#fff', borderRadius: 11 },
+  team: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(227,6,20,0.1)', borderWidth: 1, borderColor: 'rgba(227,6,20,0.45)' },
+  teamLabel: { color: '#ff6b74', fontWeight: '900' },
+  thinNum: { color: '#fff', fontWeight: '200', fontVariant: ['tabular-nums'], letterSpacing: -1 },
+  unit: { color: 'rgba(255,255,255,0.55)', fontWeight: '600', letterSpacing: 0 },
+  rank: { fontWeight: '200', fontVariant: ['tabular-nums'], textAlign: 'center' },
+  rowLine: { width: 1, backgroundColor: 'rgba(255,255,255,0.15)' },
+  name: { color: '#fff', fontWeight: '800', letterSpacing: -0.3 },
+  money: { color: 'rgba(255,255,255,0.5)', fontWeight: '700', fontVariant: ['tabular-nums'] },
+  rowLead: { borderColor: 'rgba(233,185,73,0.45)', backgroundColor: 'rgba(233,185,73,0.06)' },
+  teamTrack: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 6, overflow: 'hidden' },
+  teamFill: { height: '100%', backgroundColor: tv.accent, borderRadius: 6 },
   foot: { borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
 });

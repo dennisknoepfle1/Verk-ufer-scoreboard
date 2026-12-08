@@ -126,9 +126,9 @@ export function BueroToday({ s }: { s: number }) {
 
 function Stat({ s, n, label, color = '#fff' }: { s: number; n: number; label: string; color?: string }) {
   return (
-    <Text style={[styles.statN, { color, fontSize: 24 * s }]}>
+    <Text style={[styles.statN, { color, fontSize: 30 * s }]}>
       {n}
-      <Text style={[styles.statL, { fontSize: 14 * s }]}> {label}</Text>
+      <Text style={[styles.statL, { fontSize: 13 * s }]}> {label}</Text>
     </Text>
   );
 }
@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   dot: { backgroundColor: RED },
   kicker: { color: '#ff6b74', fontWeight: '900' },
-  statN: { fontWeight: '900', fontVariant: ['tabular-nums'] },
+  statN: { fontWeight: '200', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
   statL: { color: 'rgba(255,255,255,0.6)', fontWeight: '700' },
   line: { height: 1, backgroundColor: 'rgba(255,255,255,0.12)' },
   item: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
