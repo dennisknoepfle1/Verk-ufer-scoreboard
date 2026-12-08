@@ -278,7 +278,7 @@ export default function Willkommen() {
       </View>
       </View>
 
-      {celebrate && <Congrats s={base} />}
+      {celebrate && <Congrats s={base} guest={celebrate.guest} />}
 
       {/* Laufband */}
       <View style={[styles.ticker, { height: 64 * base }]} {...web('wl-ticker')}>
@@ -435,13 +435,18 @@ function SoldBanner({ n, s }: { n: number; s: number }) {
   );
 }
 
-/** Übergabe-Moment (Dennis 08.12.): goldener Vollbild-Glückwunsch, bewusst ohne Namen und Modell. */
-function Congrats({ s }: { s: number }) {
+/** Übergabe-Moment (Dennis 08.12.): goldener Vollbild-Glückwunsch mit Namen, bewusst ohne Modell. */
+function Congrats({ s, guest }: { s: number; guest: string | null }) {
   return (
     <View style={[StyleSheet.absoluteFill, styles.congrats, { bottom: 64 * s, padding: 40 * s, gap: 18 * s }]} {...web('wl-congrats')}>
       <View style={StyleSheet.absoluteFill} {...web('wl-confetti')} />
       <Text style={{ fontSize: 96 * s, lineHeight: 110 * s }}>🔑</Text>
       <Text style={[styles.cardKicker, { color: GOLD, fontSize: 16 * s, letterSpacing: 6 * s, textAlign: 'center' }]}>HERZLICHEN GLÜCKWUNSCH</Text>
+      {guest ? (
+        <Text style={[styles.featGuest, { fontSize: 40 * s, lineHeight: 46 * s, textAlign: 'center' }]} numberOfLines={2}>
+          {guest}
+        </Text>
+      ) : null}
       <View style={{ alignItems: 'center' }}>
         <Text style={[styles.helloThin, { fontSize: 58 * s, lineHeight: 64 * s, textAlign: 'center' }]}>zu Ihrem</Text>
         <Text style={[styles.helloBold, { fontSize: 58 * s, lineHeight: 66 * s, textAlign: 'center' }]} {...web('wl-gold-text')}>

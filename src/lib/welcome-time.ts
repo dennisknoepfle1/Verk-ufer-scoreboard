@@ -68,17 +68,18 @@ export function specialGreeting(d: Date): [string, string] | null {
 }
 
 /**
- * Übergabe-Moment (Dennis 08.12.): Zur Übergabezeit einer Auslieferung erscheint ein goldener Vollbild-Glückwunsch,
- * allgemein gehalten (kein Name, kein Modell). Zeitfenster: 5 Min. vor bis 20 Min. nach Beginn, oder wenn der Kunde
+ * Übergabe-Moment (Dennis 08.12.): Zur Übergabezeit einer Auslieferung erscheint ein goldener Vollbild-Glückwunsch
+ * mit dem Namen des Kunden, ohne Modell. Zeitfenster: 5 Min. vor bis 20 Min. nach Beginn, oder wenn der Kunde
  * schon da ist (bis 45 Min. nach Beginn). Er wechselt sich ab: 15 Sek. Glückwunsch, 45 Sek. normale Ansicht.
+ * Gibt die Auslieferung zurück, die gerade gefeiert wird, sonst null.
  */
-export function celebrateDelivery(items: { kind: string; starts_at: string; arrived: boolean }[], d: Date): boolean {
+export function celebrateDelivery<T extends { kind: string; starts_at: string; arrived: boolean }>(items: T[], d: Date): T | null {
   const t = d.getTime();
-  const active = items.some((i) => {
+  const hit = items.find((i) => {
     if (i.kind !== 'auslieferung') return false;
     const s = new Date(i.starts_at).getTime();
     return (t >= s - 5 * 60_000 && t <= s + 20 * 60_000) || (i.arrived && t >= s - 60 * 60_000 && t <= s + 45 * 60_000);
   });
-  if (!active) return false;
-  return Math.floor(t / 1000) % 60 < 15;
+  if (!hit) return null;
+  return Math.floor(t / 1000) % 60 < 15 ? hit : null;
 }
