@@ -420,9 +420,9 @@
   background: radial-gradient(120% 80% at 50% 0%, #1a1b21 0%, #0b0c0f 55%, #060608 100%) !important;
   user-select: none; cursor: none;
 }
-/* Büro-Anzeige wird am PC mit der Maus bedient (Meeting-Knopf): Zeiger zeigen, sobald die Maus bewegt wird. */
-#root [data-ui~='wl-root'][data-ui~='bt-mouse'] { cursor: default; }
-#root [data-ui~='bt-mouse'] [data-ui~='bt-meet'] { cursor: pointer; }
+/* Büro-Anzeige wird am PC mit der Maus bedient (Meeting-Knopf): Zeiger immer sichtbar (Dennis 08.12.). */
+#root [data-ui~='wl-root'][data-ui~='bt-mouse'], #root [data-ui~='bt-mouse'] * { cursor: default !important; }
+#root [data-ui~='bt-mouse'] [data-ui~='bt-meet'], #root [data-ui~='bt-mouse'] [data-ui~='bt-meet'] * { cursor: pointer !important; }
 /* Lichtflecken als ruhende weiche Verläufe: kein blur-Filter, keine Bewegung (flackerte auf dem Android-Terminal). */
 #root [data-ui~='wl-glow-a'] { background: radial-gradient(closest-side, rgba(227,6,20,0.34), rgba(227,6,20,0.12) 55%, transparent) !important; }
 #root [data-ui~='wl-glow-b'] { background: radial-gradient(closest-side, rgba(120,12,30,0.5), rgba(120,12,30,0.16) 55%, transparent) !important; }
