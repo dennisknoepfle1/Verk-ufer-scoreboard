@@ -235,35 +235,32 @@ export default function Buero() {
         {rows.map((r, n) => {
           const reached = r.target_vehicles != null && r.target_vehicles > 0 && r.vehicles >= r.target_vehicles;
           const lead = r.rank === 1;
+          // Groß lesbar auf dem Büro-TV (Dennis 08.12.): eine Zeile je Verkäufer, Fortschritt als Strich an der Unterkante.
           return (
             <View
               key={r.seller_id}
-              style={[styles.row, lead && styles.rowLead, { borderRadius: 18 * k, paddingVertical: 9 * k, paddingHorizontal: 18 * k, gap: 18 * k }]}
+              style={[styles.row, lead && styles.rowLead, { borderRadius: 18 * k, paddingVertical: 4 * k, paddingHorizontal: 20 * k, gap: 18 * k, overflow: 'hidden' }]}
               {...ui(`${lead ? 'wl-row-gold' : 'wl-row'} wl-d${Math.min(n, 9)}`)}
             >
-              <Text style={[styles.rank, { width: 44 * k, fontSize: 40 * k, lineHeight: 46 * k, color: podium[r.rank - 1] ?? 'rgba(255,255,255,0.75)' }]}>{r.rank}</Text>
+              <Text style={[styles.rank, { width: 54 * k, fontSize: 54 * k, lineHeight: 60 * k, color: podium[r.rank - 1] ?? 'rgba(255,255,255,0.8)' }]}>{r.rank}</Text>
               <View style={[styles.rowLine, lead && { backgroundColor: 'rgba(233,185,73,0.45)' }, { height: 44 * k }]} />
-              <View style={{ flex: 1, minWidth: 0, gap: 7 * k }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
-                  <Text style={[styles.name, { flexShrink: 1, fontSize: 27 * k }]} numberOfLines={1}>
-                    {r.full_name}
-                  </Text>
-                  {icons[r.seller_id] ? <Text style={{ fontSize: 20 * k, flexShrink: 0 }} numberOfLines={1}>{icons[r.seller_id]}</Text> : null}
-                  {anyRating && ratings[r.seller_id] ? (
-                    <Text style={{ color: tv.gold, fontSize: 16 * k, fontWeight: '700', flexShrink: 0 }}>{stars(ratings[r.seller_id]?.avg ?? null)}</Text>
-                  ) : null}
-                </View>
-                <View style={[styles.track, { height: 5 * k, maxWidth: 360 * k }]}>
-                  <View style={[styles.fill, { width: `${rankBarShare(r.vehicles, r.target_vehicles, max) * 100}%` }]} {...ui('tv-fill')} />
-                </View>
-              </View>
-              <View style={{ alignItems: 'flex-end', minWidth: 150 * k }}>
-                <Text style={[styles.thinNum, { fontWeight: '600' }, lead && { color: tv.gold }, { fontSize: 44 * k, lineHeight: 48 * k }]}>
-                  {r.vehicles}
-                  {r.target_vehicles ? <Text style={[styles.unit, { fontSize: 20 * k }]}> / {r.target_vehicles}</Text> : null}
-                  {reached ? <Text style={{ color: tv.good, fontSize: 22 * k }}> ✓</Text> : null}
+              <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 * k }}>
+                <Text style={[styles.name, { flexShrink: 1, fontSize: 36 * k }]} numberOfLines={1}>
+                  {r.full_name}
                 </Text>
-                <Text style={[styles.money, { fontSize: 14 * k, letterSpacing: 1.5 * k }]}>{eur(r.commission)}</Text>
+                {icons[r.seller_id] ? <Text style={{ fontSize: 24 * k, flexShrink: 0 }} numberOfLines={1}>{icons[r.seller_id]}</Text> : null}
+                {anyRating && ratings[r.seller_id] ? (
+                  <Text style={{ color: tv.gold, fontSize: 18 * k, fontWeight: '700', flexShrink: 0 }}>{stars(ratings[r.seller_id]?.avg ?? null)}</Text>
+                ) : null}
+              </View>
+              <Text style={[styles.thinNum, { fontWeight: '700' }, lead && { color: tv.gold }, { fontSize: 54 * k, lineHeight: 60 * k, minWidth: 150 * k, textAlign: 'right' }]}>
+                {r.vehicles}
+                {r.target_vehicles ? <Text style={[styles.unit, { fontSize: 24 * k }]}> / {r.target_vehicles}</Text> : null}
+                {reached ? <Text style={{ color: tv.good, fontSize: 26 * k }}> ✓</Text> : null}
+              </Text>
+              <Text style={[styles.money, { fontSize: 28 * k, minWidth: 150 * k, textAlign: 'right' }]}>{eur(r.commission)}</Text>
+              <View style={[styles.underTrack, { height: 4 * k }]}>
+                <View style={[styles.fill, { borderRadius: 0, width: `${rankBarShare(r.vehicles, r.target_vehicles, max) * 100}%` }]} {...ui('tv-fill')} />
               </View>
             </View>
           );
@@ -319,10 +316,11 @@ const styles = StyleSheet.create({
   teamLabel: { color: '#ff6b74', fontWeight: '900' },
   thinNum: { color: '#fff', fontWeight: '200', fontVariant: ['tabular-nums'], letterSpacing: -1 },
   unit: { color: 'rgba(255,255,255,0.55)', fontWeight: '600', letterSpacing: 0 },
-  rank: { fontWeight: '200', fontVariant: ['tabular-nums'], textAlign: 'center' },
+  rank: { fontWeight: '300', fontVariant: ['tabular-nums'], textAlign: 'center' },
   rowLine: { width: 1, backgroundColor: 'rgba(255,255,255,0.15)' },
   name: { color: '#fff', fontWeight: '800', letterSpacing: -0.3 },
-  money: { color: 'rgba(255,255,255,0.5)', fontWeight: '700', fontVariant: ['tabular-nums'] },
+  money: { color: 'rgba(255,255,255,0.78)', fontWeight: '600', fontVariant: ['tabular-nums'] },
+  underTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.06)' },
   rowLead: { borderColor: 'rgba(233,185,73,0.45)', backgroundColor: 'rgba(233,185,73,0.06)' },
   teamTrack: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 6, overflow: 'hidden' },
   teamFill: { height: '100%', backgroundColor: tv.accent, borderRadius: 6 },
