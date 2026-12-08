@@ -41,3 +41,28 @@ test('Buchung: Kalender-Datei', async () => {
   assert.match(t, /DTEND:20261208T100000Z/);
   assert.match(t, /SUMMARY:Fahrzeugübergabe Autowelt Prusseit – BMW 5er/);
 });
+
+test('specialGreeting: Weihnachten, Silvester, Neujahr, Ostern, sonst nichts', async () => {
+  const { specialGreeting, easter } = await import('../src/lib/welcome-time.ts');
+  assert.deepEqual(easter(2027), { month: 2, day: 28 });
+  assert.deepEqual(easter(2026), { month: 3, day: 5 });
+  assert.deepEqual(specialGreeting(new Date('2026-12-24T10:00:00+01:00')), ['Frohe', 'Weihnachten']);
+  assert.deepEqual(specialGreeting(new Date('2026-12-31T10:00:00+01:00')), ['Guten', 'Rutsch']);
+  assert.deepEqual(specialGreeting(new Date('2027-01-02T10:00:00+01:00')), ['Frohes', 'neues Jahr']);
+  assert.deepEqual(specialGreeting(new Date('2027-03-25T10:00:00+01:00')), ['Frohe', 'Ostern']);
+  assert.equal(specialGreeting(new Date('2027-03-24T10:00:00+01:00')), null);
+  assert.equal(specialGreeting(new Date('2026-12-08T10:00:00+01:00')), null);
+  // Zeitzone: 23.12. 23:30 Berlin ist noch kein Weihnachten, auch wenn UTC anders zählt.
+  assert.equal(specialGreeting(new Date('2026-12-23T23:30:00+01:00')), null);
+});
+
+test('celebrateDelivery: nur zur Übergabezeit, im Wechsel', async () => {
+  const { celebrateDelivery } = await import('../src/lib/welcome-time.ts');
+  const start = '2026-12-08T14:00:00+01:00';
+  const items = [{ kind: 'auslieferung', starts_at: start, arrived: false }];
+  assert.equal(celebrateDelivery(items, new Date('2026-12-08T14:05:05+01:00')), items[0]);
+  assert.equal(celebrateDelivery(items, new Date('2026-12-08T14:05:30+01:00')), null);
+  assert.equal(celebrateDelivery(items, new Date('2026-12-08T13:30:05+01:00')), null);
+  assert.notEqual(celebrateDelivery([{ ...items[0], arrived: true }], new Date('2026-12-08T13:30:05+01:00')), null);
+  assert.equal(celebrateDelivery([{ ...items[0], kind: 'verkauf' }], new Date('2026-12-08T14:05:05+01:00')), null);
+});

@@ -531,3 +531,26 @@
 #root [data-ui~='bk-input']:focus { outline: none; border-color: #ff4b55 !important; box-shadow: 0 0 0 3px rgba(227, 6, 20, 0.25); }
 #root [data-ui~='bk-check'] { animation: bk-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both; box-shadow: 0 0 0 10px rgba(95, 209, 122, 0.08), 0 0 50px rgba(95, 209, 122, 0.35); }
 @keyframes bk-pop { from { transform: scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Übergabe-Moment auf dem Terminal (Dennis 08.12.): goldenes Licht, Konfetti. Keine blur-/backdrop-Effekte (Terminal flackert). */
+#root [data-ui~='wl-congrats'] {
+  background: radial-gradient(ellipse at 50% 40%, rgba(233,185,73,0.28), rgba(233,185,73,0.06) 45%, rgba(11,12,15,0) 75%), #0b0c0f !important;
+  animation: wl-fade .8s ease-out both;
+}
+#root [data-ui~='wl-gold-text'] {
+  background: linear-gradient(100deg, #f6dc8f 0%, #e9b949 45%, #fff3c9 55%, #e9b949 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+#root [data-ui~='wl-gold-text'] > * { -webkit-text-fill-color: #e9b949; }
+#root [data-ui~='wl-confetti'] {
+  background-image:
+    radial-gradient(circle, #e9b949 0 3px, transparent 4px),
+    radial-gradient(circle, #e30614 0 3px, transparent 4px),
+    radial-gradient(circle, #ffffff 0 2px, transparent 3px),
+    radial-gradient(circle, #f6dc8f 0 2px, transparent 3px);
+  background-size: 140px 160px, 190px 170px, 120px 130px, 170px 210px;
+  background-position: 10px 0, 70px 40px, 30px 90px, 110px 20px;
+  animation: wl-confetti 6s linear infinite; opacity: .55;
+}
+@keyframes wl-confetti { to { background-position: 10px 640px, 70px 720px, 30px 610px, 110px 860px; } }
+@keyframes wl-fade { from { opacity: 0; } to { opacity: 1; } }

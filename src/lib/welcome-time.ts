@@ -38,3 +38,48 @@ export function soldToday(perDay: number, ramp: boolean, d: Date): number | null
   const share = Math.min(1, (mins - 9 * 60) / (8 * 60));
   return Math.max(1, Math.ceil(perDay * share));
 }
+
+/** Ostersonntag (gregorianisch, Gauß/Meeus): Monat 0-basiert. */
+export function easter(year: number): { month: number; day: number } {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+  return { month, day: ((h + l - 7 * m + 114) % 31) + 1 };
+}
+
+/**
+ * Begrüßung an besonderen Tagen (Dennis 08.12.), sonst immer „Herzlich willkommen.“ (Dennis 05.12.).
+ * Zwei Zeilen wie die normale Begrüßung: dünn + fett. Kurz halten, damit es groß auf eine Zeile passt.
+ */
+export function specialGreeting(d: Date): [string, string] | null {
+  const b = berlin(d);
+  const md = (b.month + 1) * 100 + b.day;
+  if (md >= 1224 && md <= 1226) return ['Frohe', 'Weihnachten'];
+  if (md === 1231) return ['Guten', 'Rutsch'];
+  if (md === 101 || md === 102) return ['Frohes', 'neues Jahr'];
+  // Ostern: Gründonnerstag bis Ostermontag (Karfreitag ist meist zu, schadet aber nicht).
+  const e = easter(b.year);
+  const easterDay = Date.UTC(b.year, e.month, e.day);
+  const today = Date.UTC(b.year, b.month, b.day);
+  const diff = Math.round((today - easterDay) / 86_400_000);
+  if (diff >= -3 && diff <= 1) return ['Frohe', 'Ostern'];
+  return null;
+}
+
+/**
+ * Übergabe-Moment (Dennis 08.12.): Zur Übergabezeit einer Auslieferung erscheint ein goldener Vollbild-Glückwunsch
+ * mit dem Namen des Kunden, ohne Modell. Zeitfenster: 5 Min. vor bis 20 Min. nach Beginn, oder wenn der Kunde
+ * schon da ist (bis 45 Min. nach Beginn). Er wechselt sich ab: 15 Sek. Glückwunsch, 45 Sek. normale Ansicht.
+ * Gibt die Auslieferung zurück, die gerade gefeiert wird, sonst null.
+ */
+export function celebrateDelivery<T extends { kind: string; starts_at: string; arrived: boolean }>(items: T[], d: Date): T | null {
+  const t = d.getTime();
+  const hit = items.find((i) => {
+    if (i.kind !== 'auslieferung') return false;
+    const s = new Date(i.starts_at).getTime();
+    return (t >= s - 5 * 60_000 && t <= s + 20 * 60_000) || (i.arrived && t >= s - 60 * 60_000 && t <= s + 45 * 60_000);
+  });
+  if (!hit) return null;
+  return Math.floor(t / 1000) % 60 < 15 ? hit : null;
+}

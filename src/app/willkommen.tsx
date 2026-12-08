@@ -4,7 +4,7 @@ import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 're
 
 import { Avatar } from '@/components/calendar/AppointmentRow';
 import { useAutoUpdate } from '@/lib/auto-update';
-import { berlin, fetchWelcome, soldToday, type Welcome, type WelcomeItem } from '@/lib/welcome';
+import { berlin, celebrateDelivery, fetchWelcome, soldToday, specialGreeting, type Welcome, type WelcomeItem } from '@/lib/welcome';
 
 const logo = require('../../assets/brand/logo.png');
 const KEY = 'welcome-token';
@@ -144,9 +144,13 @@ export default function Willkommen() {
   // „Als Nächstes“ springt zur Startzeit auf den nächsten Termin (Dennis 07.12.); begonnene bleiben unten in der Liste.
   const next = items.find((i) => !i.arrived && new Date(i.starts_at).getTime() > now.getTime());
   const rest = items.filter((i) => i !== next);
-  const deliveries = rest.filter((i) => i.kind === 'auslieferung');
+  // Schon begonnene Termine stehen über „Als Nächstes“, sonst wirkt die Reihenfolge verdreht (Dennis 08.12.:
+  // 14:00 oben, 13:00 darunter).
+  const started = rest.filter((i) => new Date(i.starts_at).getTime() <= now.getTime());
+  const upcoming = rest.filter((i) => !started.includes(i));
+  const deliveries = upcoming.filter((i) => i.kind === 'auslieferung');
   // Verkaufs- und Ankaufstermine zusammen; das Terminal zeigt nur den Namen (Dennis 07.12.).
-  const sales = rest.filter((i) => i.kind !== 'auslieferung');
+  const sales = upcoming.filter((i) => i.kind !== 'auslieferung');
   // Viele Termine (Dennis 08.12.): Termine je eine Zeile über die volle Breite
   // (Dennis: lieber ein Termin pro Zeile, dafür groß).
   const dense = rest.length >= 3;
@@ -159,7 +163,7 @@ export default function Willkommen() {
   const [k, setK] = useState(kMax);
   const [avail, setAvail] = useState(0);
   const [natural, setNatural] = useState(0);
-  const layoutKey = `${width}x${height}|${dense}|${rest.length}|${deliveries.length}|${next?.id ?? ''}|${data ? 1 : 0}|${failed ?? ''}`;
+  const layoutKey = `${width}x${height}|${dense}|${rest.length}|${started.length}|${deliveries.length}|${next?.id ?? ''}|${data ? 1 : 0}|${failed ?? ''}`;
   useEffect(() => setK(kMax), [layoutKey, kMax]);
   // Nur auf eine frische Messung reagieren (nicht auf eine alte Höhe nach einem Neustart von k).
   const measure = (h: number) => {
@@ -175,8 +179,10 @@ export default function Willkommen() {
   const rs = s;
   const bn = berlin(now);
   const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;
-  // Immer „Herzlich willkommen.“ (Dennis 05.12.: schöner als Guten Morgen/Abend).
-  const [hello1, hello2] = ['Herzlich', 'willkommen'];
+  // Immer „Herzlich willkommen.“ (Dennis 05.12.: schöner als Guten Morgen/Abend), an besonderen Tagen
+  // wie Weihnachten oder Ostern ein passender Gruß (Dennis 08.12.).
+  const [hello1, hello2] = specialGreeting(now) ?? ['Herzlich', 'willkommen'];
+  const celebrate = celebrateDelivery(items, now);
   // Verknappung (Dennis 07.12.): „Heute bereits X Fahrzeuge verkauft“, Zahl stellt Dennis unter Admin > Vorschau ein.
   const ticker = useMemo(() => buildTicker(data), [data]);
   // Gleiches Tempo, egal wie lang das Laufband ist (ca. 6 Zeichen pro Sekunde).
@@ -243,6 +249,15 @@ export default function Willkommen() {
           </Glass>
         )}
 
+        {started.length > 0 && (
+          <View style={{ gap: 12 * rs }}>
+            <Section s={s} title="Gerade begonnen" />
+            {started.map((i, n) => (
+              <Row key={i.id} i={i} s={rs} now={now} n={n} />
+            ))}
+          </View>
+        )}
+
         {/* Als Nächstes */}
         {next && <Featured i={next} s={s} now={now} />}
 
@@ -275,6 +290,8 @@ export default function Willkommen() {
         {failed === 'netz' && <Text style={[styles.offline, { fontSize: 12 * s }]}>Verbindung wird wiederhergestellt …</Text>}
       </View>
       </View>
+
+      {celebrate && <Congrats s={base} guest={celebrate.guest} />}
 
       {/* Laufband */}
       <View style={[styles.ticker, { height: 64 * base }]} {...web('wl-ticker')}>
@@ -431,6 +448,34 @@ function SoldBanner({ n, s }: { n: number; s: number }) {
   );
 }
 
+/** Übergabe-Moment (Dennis 08.12.): goldener Vollbild-Glückwunsch mit Namen, bewusst ohne Modell. */
+function Congrats({ s, guest }: { s: number; guest: string | null }) {
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.congrats, { bottom: 64 * s, padding: 40 * s, gap: 18 * s }]} {...web('wl-congrats')}>
+      <View style={StyleSheet.absoluteFill} {...web('wl-confetti')} />
+      <Text style={{ fontSize: 96 * s, lineHeight: 110 * s }}>🔑</Text>
+      <Text style={[styles.cardKicker, { color: GOLD, fontSize: 16 * s, letterSpacing: 6 * s, textAlign: 'center' }]}>HERZLICHEN GLÜCKWUNSCH</Text>
+      {guest ? (
+        <Text style={[styles.featGuest, { fontSize: 40 * s, lineHeight: 46 * s, textAlign: 'center' }]} numberOfLines={2}>
+          {guest}
+        </Text>
+      ) : null}
+      <View style={{ alignItems: 'center' }}>
+        <Text style={[styles.helloThin, { fontSize: 58 * s, lineHeight: 64 * s, textAlign: 'center' }]}>zu Ihrem</Text>
+        <Text style={[styles.helloBold, { fontSize: 58 * s, lineHeight: 66 * s, textAlign: 'center' }]} {...web('wl-gold-text')}>
+          neuen Fahrzeug
+          <Text style={{ color: GOLD }}>.</Text>
+        </Text>
+      </View>
+      <View style={[styles.congratsLine, { width: 120 * s, height: 3 * s, marginVertical: 6 * s }]} />
+      <Text style={[styles.sub, { fontSize: 20 * s, lineHeight: 29 * s, textAlign: 'center', maxWidth: 440 * s }]}>
+        Wir wünschen Ihnen allzeit gute Fahrt und viel Freude mit Ihrem neuen Begleiter.
+      </Text>
+      <Text style={[styles.kicker, { fontSize: 13 * s, letterSpacing: 4 * s, marginTop: 10 * s }]}>IHRE AUTOWELT PRUSSEIT</Text>
+    </View>
+  );
+}
+
 function Section({ s, title, gold }: { s: number; title: string; gold?: boolean }) {
   return (
     <View style={[styles.section, { gap: 14 * s, marginTop: 6 * s }]}>
@@ -505,6 +550,8 @@ const styles = StyleSheet.create({
   soldNum: { color: '#fff', fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: -2, minWidth: 60 },
   soldText: { color: '#fff', fontWeight: '800' },
   liveDot: { backgroundColor: RED },
+  congrats: { backgroundColor: '#0b0c0f', alignItems: 'center', justifyContent: 'center', zIndex: 5 },
+  congratsLine: { backgroundColor: GOLD, borderRadius: 2 },
   offline: { color: 'rgba(255,255,255,0.4)', textAlign: 'center' },
   ticker: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', backgroundColor: '#0b0c0f', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   tickerBadge: { height: '100%', justifyContent: 'center', backgroundColor: RED, zIndex: 2 },

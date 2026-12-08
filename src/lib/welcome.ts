@@ -61,4 +61,4 @@ export async function deleteReview(id: number) {
   return error;
 }
 
-export { berlin, greeting, soldToday, type BerlinTime } from './welcome-time';
+export { berlin, celebrateDelivery, greeting, soldToday, specialGreeting, type BerlinTime } from './welcome-time';
