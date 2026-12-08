@@ -110,7 +110,7 @@ export default function Willkommen() {
   const token = useToken();
   const { width, height } = useWindowDimensions();
   // Alles skaliert mit der Bildschirmbreite (Entwurf für 540 Punkte Breite im Hochformat).
-  const s = Math.max(0.7, Math.min(width, height * 0.62) / 540);
+  const base = Math.max(0.7, Math.min(width, height * 0.62) / 540);
   const [now, setNow] = useState(new Date());
   const [data, setData] = useState<Welcome | null>(null);
   const [failed, setFailed] = useState<'link' | 'netz' | null>(null);
@@ -137,13 +137,6 @@ export default function Willkommen() {
     };
   }, [load]);
 
-  // Nicht interaktiv und ohne Scrollen (Dennis 05.12.: oben abgeschnitten): Passt der Inhalt nicht auf den
-  // Bildschirm, wird er als Ganzes verkleinert, Kopf mit Logo und Uhr bleibt immer oben sichtbar.
-  // Die Layout-Höhe ändert sich durch transform nicht, daher keine Mess-Schleife.
-  const [avail, setAvail] = useState(0);
-  const [natural, setNatural] = useState(0);
-  const fit = avail > 0 && natural > avail ? avail / natural : 1;
-
   // Termine bleiben 30 Minuten nach Beginn stehen, für Kunden, die zu spät kommen (Dennis 07.12.).
   const items = (data?.items ?? []).filter((i) => new Date(i.starts_at).getTime() > now.getTime() - 30 * 60_000);
   // „Als Nächstes“ springt zur Startzeit auf den nächsten Termin (Dennis 07.12.); begonnene bleiben unten in der Liste.
@@ -152,7 +145,29 @@ export default function Willkommen() {
   const deliveries = rest.filter((i) => i.kind === 'auslieferung');
   // Verkaufs- und Ankaufstermine zusammen; das Terminal zeigt nur den Namen (Dennis 07.12.).
   const sales = rest.filter((i) => i.kind !== 'auslieferung');
-  const rs = s * (rest.length > 6 ? 0.8 : rest.length > 4 ? 0.9 : 1);
+  // Viele Termine (Dennis 08.12.): Begrüßung und Zähler nebeneinander; Termine je eine Zeile über die volle Breite
+  // (Dennis: lieber ein Termin pro Zeile, dafür groß).
+  const dense = rest.length >= 3;
+
+  // Nicht interaktiv und ohne Scrollen (Dennis 05.12.: oben abgeschnitten): Passt der Inhalt nicht auf den
+  // Bildschirm, wird die Schrift verkleinert (k), die Breite bleibt voll genutzt (Dennis 08.12.: kein Rand links
+  // und rechts). k fängt bei jeder neuen Terminlage wieder oben an und sinkt nur, so pendelt nichts.
+  // Bei vielen Terminen darf die Schrift auch größer werden, bis der Bildschirm voll ist (Dennis 08.12.).
+  const kMax = dense ? 1.3 : 1;
+  const [k, setK] = useState(kMax);
+  const [avail, setAvail] = useState(0);
+  const [natural, setNatural] = useState(0);
+  const layoutKey = `${width}x${height}|${dense}|${rest.length}|${deliveries.length}|${next?.id ?? ''}|${data ? 1 : 0}|${failed ?? ''}`;
+  useEffect(() => setK(kMax), [layoutKey, kMax]);
+  // Nur auf eine frische Messung reagieren (nicht auf eine alte Höhe nach einem Neustart von k).
+  const measure = (h: number) => {
+    setNatural(h);
+    if (avail > 0 && h > avail + 1) setK((v) => (v > 0.55 ? Math.max(0.55, (v * avail) / h - 0.005) : v));
+  };
+  const s = base * k;
+  // Reicht auch k nicht, wird als letzter Ausweg das Ganze verkleinert.
+  const fit = k <= 0.55 && avail > 0 && natural > avail ? avail / natural : 1;
+  const rs = s;
   const bn = berlin(now);
   const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;
   // Immer „Herzlich willkommen.“ (Dennis 05.12.: schöner als Guten Morgen/Abend).
@@ -166,15 +181,15 @@ export default function Willkommen() {
   return (
     <View style={styles.root} {...web('wl-root')}>
       {/* Lichtstimmung im Hintergrund */}
-      <View style={[styles.glow, styles.glowRed, { width: 700 * s, height: 700 * s, borderRadius: 350 * s, top: -260 * s, right: -300 * s }]} {...web('wl-glow-a')} />
-      <View style={[styles.glow, styles.glowWine, { width: 640 * s, height: 640 * s, borderRadius: 320 * s, top: 520 * s, left: -340 * s }]} {...web('wl-glow-b')} />
-      <View style={[styles.glow, styles.glowSteel, { width: 560 * s, height: 560 * s, borderRadius: 280 * s, bottom: -220 * s, right: -200 * s }]} {...web('wl-glow-c')} />
+      <View style={[styles.glow, styles.glowRed, { width: 700 * base, height: 700 * base, borderRadius: 350 * base, top: -260 * base, right: -300 * base }]} {...web('wl-glow-a')} />
+      <View style={[styles.glow, styles.glowWine, { width: 640 * base, height: 640 * base, borderRadius: 320 * base, top: 520 * base, left: -340 * base }]} {...web('wl-glow-b')} />
+      <View style={[styles.glow, styles.glowSteel, { width: 560 * base, height: 560 * base, borderRadius: 280 * base, bottom: -220 * base, right: -200 * base }]} {...web('wl-glow-c')} />
       <View style={StyleSheet.absoluteFill} {...web('wl-lines')} />
       <View style={StyleSheet.absoluteFill} {...web('wl-grain')} />
 
-      <View style={[styles.stage, { marginBottom: 64 * s }]} onLayout={(e) => setAvail(Math.round(e.nativeEvent.layout.height))}>
+      <View style={[styles.stage, { marginBottom: 64 * base }]} onLayout={(e) => setAvail(Math.round(e.nativeEvent.layout.height))}>
       <View
-        onLayout={(e) => setNatural(Math.round(e.nativeEvent.layout.height))}
+        onLayout={(e) => measure(Math.round(e.nativeEvent.layout.height))}
         style={[
           styles.page,
           { paddingHorizontal: 34 * s, paddingTop: 30 * s, paddingBottom: 24 * s, gap: 22 * s },
@@ -198,21 +213,26 @@ export default function Willkommen() {
           </View>
         </View>
 
-        {/* Begrüßung */}
-        <View style={{ marginTop: 10 * s }} {...web('wl-in')}>
+        {/* Begrüßung (bei vielen Terminen kompakt, Zähler rechts daneben) */}
+        <View style={dense ? [styles.sellerRow, { gap: 18 * s, marginTop: 4 * s }] : undefined}>
+        <View style={[{ marginTop: dense ? 0 : 10 * s }, dense && { flex: 1 }]} {...web('wl-in')}>
           <View style={[styles.kickerRow, { gap: 12 * s, marginBottom: 10 * s }]}>
             <View style={[styles.kickerLine, { width: 44 * s, height: 3 * s }]} {...web('wl-kicker-line')} />
             <Text style={[styles.kicker, { fontSize: 13 * s, letterSpacing: 4 * s }]}>AUTOWELT PRUSSEIT</Text>
           </View>
-          <Text style={[styles.helloThin, { fontSize: 60 * s, lineHeight: 64 * s }]}>{hello1}</Text>
-          <Text style={[styles.helloBold, { fontSize: 60 * s, lineHeight: 68 * s }]} {...web('wl-hello')}>
+          <Text style={[styles.helloThin, { fontSize: (dense ? 44 : 60) * s, lineHeight: (dense ? 48 : 64) * s }]}>{hello1}</Text>
+          <Text style={[styles.helloBold, { fontSize: (dense ? 44 : 60) * s, lineHeight: (dense ? 52 : 68) * s, letterSpacing: -(dense ? 1.6 : 3) * Math.min(s, 1.5) }]} {...web('wl-hello')}>
             {hello2}
             <Text style={{ color: RED }}>.</Text>
           </Text>
-          <Text style={[styles.sub, { fontSize: 17 * s, lineHeight: 25 * s, marginTop: 8 * s }]}>Schön, dass Sie da sind. Ihr persönlicher Ansprechpartner ist gleich für Sie da.</Text>
+          {!dense && (
+            <Text style={[styles.sub, { fontSize: 17 * s, lineHeight: 25 * s, marginTop: 8 * s }]}>Schön, dass Sie da sind. Ihr persönlicher Ansprechpartner ist gleich für Sie da.</Text>
+          )}
+        </View>
+        {dense && sold !== null && <SoldTile n={sold} s={s} />}
         </View>
 
-        {sold !== null && <SoldBanner n={sold} s={s} />}
+        {!dense && sold !== null && <SoldBanner n={sold} s={s} />}
 
         {failed === 'link' && (
           <Glass s={s}>
@@ -255,14 +275,14 @@ export default function Willkommen() {
       </View>
 
       {/* Laufband */}
-      <View style={[styles.ticker, { height: 64 * s }]} {...web('wl-ticker')}>
-        <View style={[styles.tickerBadge, { paddingHorizontal: 20 * s }]}>
-          <Text style={[styles.tickerBadgeText, { fontSize: 13 * s, letterSpacing: 1.5 * s }]}>☕ WILLKOMMEN</Text>
+      <View style={[styles.ticker, { height: 64 * base }]} {...web('wl-ticker')}>
+        <View style={[styles.tickerBadge, { paddingHorizontal: 20 * base }]}>
+          <Text style={[styles.tickerBadgeText, { fontSize: 13 * base, letterSpacing: 1.5 * base }]}>☕ WILLKOMMEN</Text>
         </View>
         <View style={styles.tickerTrack}>
           <View style={[styles.tickerMove, { animationDuration: `${tickerSeconds}s` } as object]} {...web('wl-marquee')}>
             {[0, 1].map((k) => (
-              <Text key={k} style={[styles.tickerText, { fontSize: 17 * s, paddingRight: 40 * s }]} numberOfLines={1}>
+              <Text key={k} style={[styles.tickerText, { fontSize: 17 * base, paddingRight: 40 * base }]} numberOfLines={1}>
                 {ticker.map((t, n) => (
                   <Text key={n}>
                     {t.kind === 'sold' ? (
@@ -397,14 +417,28 @@ function Row({ i, s, now, n }: { i: WelcomeItem; s: number; now: Date; n: number
 function SoldBanner({ n, s }: { n: number; s: number }) {
   return (
     <View style={[styles.sold, { borderRadius: 24 * s, paddingVertical: 16 * s, paddingHorizontal: 22 * s, gap: 18 * s }]} {...web('wl-sold')}>
-      <Text style={[styles.soldNum, { fontSize: 64 * s, lineHeight: 68 * s }]}>{n}</Text>
+      <Text style={[styles.soldNum, { fontSize: 76 * s, lineHeight: 80 * s }]}>{n}</Text>
       <View style={{ flex: 1, gap: 4 * s }}>
         <View style={[styles.sellerRow, { gap: 8 * s }]}>
           <View style={[styles.liveDot, { width: 9 * s, height: 9 * s, borderRadius: 5 * s }]} {...web('wl-pulse')} />
           <Text style={[styles.cardKicker, { fontSize: 12 * s, letterSpacing: 3 * s }]}>🔥 HEUTE BEREITS</Text>
         </View>
-        <Text style={[styles.soldText, { fontSize: 22 * s, lineHeight: 27 * s }]}>{n === 1 ? 'Fahrzeug verkauft' : 'Fahrzeuge verkauft'}</Text>
+        <Text style={[styles.soldText, { fontSize: 26 * s, lineHeight: 31 * s }]}>{n === 1 ? 'Fahrzeug verkauft' : 'Fahrzeuge verkauft'}</Text>
       </View>
+    </View>
+  );
+}
+
+/** Zähler als Kachel rechts neben der Begrüßung (viele Termine). */
+function SoldTile({ n, s }: { n: number; s: number }) {
+  return (
+    <View style={[styles.sold, { flexDirection: 'column', alignItems: 'flex-start', borderRadius: 24 * s, paddingVertical: 14 * s, paddingHorizontal: 20 * s, gap: 2 * s, minWidth: 190 * s }]} {...web('wl-sold')}>
+      <View style={[styles.sellerRow, { gap: 8 * s }]}>
+        <View style={[styles.liveDot, { width: 9 * s, height: 9 * s, borderRadius: 5 * s }]} {...web('wl-pulse')} />
+        <Text style={[styles.cardKicker, { fontSize: 12 * s, letterSpacing: 3 * s }]}>🔥 HEUTE BEREITS</Text>
+      </View>
+      <Text style={[styles.soldNum, { fontSize: 84 * s, lineHeight: 88 * s }]}>{n}</Text>
+      <Text style={[styles.soldText, { fontSize: 20 * s, lineHeight: 24 * s }]}>{n === 1 ? 'Fahrzeug verkauft' : 'Fahrzeuge verkauft'}</Text>
     </View>
   );
 }
