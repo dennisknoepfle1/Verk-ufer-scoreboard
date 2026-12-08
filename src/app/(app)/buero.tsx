@@ -258,7 +258,7 @@ export default function Buero() {
                 </View>
               </View>
               <View style={{ alignItems: 'flex-end', minWidth: 150 * k }}>
-                <Text style={[styles.thinNum, lead && { color: tv.gold }, { fontSize: 42 * k, lineHeight: 46 * k }]}>
+                <Text style={[styles.thinNum, { fontWeight: '600' }, lead && { color: tv.gold }, { fontSize: 44 * k, lineHeight: 48 * k }]}>
                   {r.vehicles}
                   {r.target_vehicles ? <Text style={[styles.unit, { fontSize: 20 * k }]}> / {r.target_vehicles}</Text> : null}
                   {reached ? <Text style={{ color: tv.good, fontSize: 22 * k }}> ✓</Text> : null}
