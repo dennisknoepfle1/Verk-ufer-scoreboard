@@ -56,13 +56,16 @@ test('specialGreeting: Weihnachten, Silvester, Neujahr, Ostern, sonst nichts', a
   assert.equal(specialGreeting(new Date('2026-12-23T23:30:00+01:00')), null);
 });
 
-test('celebrateDelivery: nur zur Übergabezeit, im Wechsel', async () => {
+test('celebrateDelivery: nur zur Übergabezeit, dann durchgehend', async () => {
   const { celebrateDelivery } = await import('../src/lib/welcome-time.ts');
   const start = '2026-12-08T14:00:00+01:00';
   const items = [{ kind: 'auslieferung', starts_at: start, arrived: false }];
   assert.equal(celebrateDelivery(items, new Date('2026-12-08T13:50:05+01:00')), items[0]);
   assert.equal(celebrateDelivery(items, new Date('2026-12-08T14:09:05+01:00')), items[0]);
-  assert.equal(celebrateDelivery(items, new Date('2026-12-08T14:09:30+01:00')), null); // Wechsel mit Terminen
+  assert.equal(celebrateDelivery(items, new Date('2026-12-08T14:09:30+01:00')), items[0]); // durchgehend
+  const two = [items[0], { kind: 'auslieferung', starts_at: '2026-12-08T14:05:00+01:00', arrived: false }];
+  assert.equal(celebrateDelivery(two, new Date('2026-12-08T14:06:05+01:00')), two[0]);
+  assert.equal(celebrateDelivery(two, new Date('2026-12-08T14:06:20+01:00')), two[1]);
   assert.equal(celebrateDelivery(items, new Date('2026-12-08T13:49:05+01:00')), null);
   assert.equal(celebrateDelivery(items, new Date('2026-12-08T14:11:05+01:00')), null);
   // Auch wenn der Kunde schon da ist: nach 10 Minuten ist Schluss (Dennis 08.12.).
