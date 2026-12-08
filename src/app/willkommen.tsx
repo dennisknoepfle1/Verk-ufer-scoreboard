@@ -144,9 +144,13 @@ export default function Willkommen() {
   // „Als Nächstes“ springt zur Startzeit auf den nächsten Termin (Dennis 07.12.); begonnene bleiben unten in der Liste.
   const next = items.find((i) => !i.arrived && new Date(i.starts_at).getTime() > now.getTime());
   const rest = items.filter((i) => i !== next);
-  const deliveries = rest.filter((i) => i.kind === 'auslieferung');
+  // Schon begonnene Termine stehen über „Als Nächstes“, sonst wirkt die Reihenfolge verdreht (Dennis 08.12.:
+  // 14:00 oben, 13:00 darunter).
+  const started = rest.filter((i) => new Date(i.starts_at).getTime() <= now.getTime());
+  const upcoming = rest.filter((i) => !started.includes(i));
+  const deliveries = upcoming.filter((i) => i.kind === 'auslieferung');
   // Verkaufs- und Ankaufstermine zusammen; das Terminal zeigt nur den Namen (Dennis 07.12.).
-  const sales = rest.filter((i) => i.kind !== 'auslieferung');
+  const sales = upcoming.filter((i) => i.kind !== 'auslieferung');
   // Viele Termine (Dennis 08.12.): Termine je eine Zeile über die volle Breite
   // (Dennis: lieber ein Termin pro Zeile, dafür groß).
   const dense = rest.length >= 3;
@@ -159,7 +163,7 @@ export default function Willkommen() {
   const [k, setK] = useState(kMax);
   const [avail, setAvail] = useState(0);
   const [natural, setNatural] = useState(0);
-  const layoutKey = `${width}x${height}|${dense}|${rest.length}|${deliveries.length}|${next?.id ?? ''}|${data ? 1 : 0}|${failed ?? ''}`;
+  const layoutKey = `${width}x${height}|${dense}|${rest.length}|${started.length}|${deliveries.length}|${next?.id ?? ''}|${data ? 1 : 0}|${failed ?? ''}`;
   useEffect(() => setK(kMax), [layoutKey, kMax]);
   // Nur auf eine frische Messung reagieren (nicht auf eine alte Höhe nach einem Neustart von k).
   const measure = (h: number) => {
@@ -243,6 +247,15 @@ export default function Willkommen() {
             <Text style={[styles.cardTitle, { fontSize: 22 * s }]}>Bildschirm nicht freigeschaltet</Text>
             <Text style={[styles.sub, { fontSize: 16 * s }]}>Bitte den Link aus dem Admin-Bereich (Willkommensbildschirm) öffnen.</Text>
           </Glass>
+        )}
+
+        {started.length > 0 && (
+          <View style={{ gap: 12 * rs }}>
+            <Section s={s} title="Gerade begonnen" />
+            {started.map((i, n) => (
+              <Row key={i.id} i={i} s={rs} now={now} n={n} />
+            ))}
+          </View>
         )}
 
         {/* Als Nächstes */}
