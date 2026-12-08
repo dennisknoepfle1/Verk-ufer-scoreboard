@@ -1,20 +1,25 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { Image, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+
+import { BueroToday } from '@/components/BueroToday';
 
 import { Celebration, type CelebrationInfo } from '@/components/Celebration';
 import { fetchToday } from '@/lib/calendar-data';
 import { Race } from '@/components/Race';
-import { Logo, ui } from '@/components/ui';
+import { ui } from '@/components/ui';
 import { badgeIcons, type BadgeKey } from '@/lib/badges';
 import { fetchBadges, fetchBuyers, fetchDeliveries, fetchDisplayView, fetchFeed, fetchLatestSale, fetchLeaderboard, fetchRatings, fetchTeamProgress, useLive } from '@/lib/data';
 import { eur, monthLabel, monthStart } from '@/lib/format';
 import { raceLanes, rankBarShare } from '@/lib/scoring';
 import { stars } from '@/lib/stats';
 import { useAutoUpdate } from '@/lib/auto-update';
+import { berlin } from '@/lib/welcome';
 
-// Dunkle Anzeige im Prusseit-Look: Schwarz, Anthrazit und Prusseit-Rot.
-const tv = { bg: '#141414', row: '#222223', fg: '#f5f5f5', muted: '#9a9ea3', accent: '#e30614', track: '#38393b', good: '#5cc98f', gold: '#f2c94c' };
+const logo = require('../../../assets/brand/logo.png');
+
+// Dunkle Anzeige im Look des Willkommensterminals (Dennis 08.12.): Tiefschwarz, Licht, Prusseit-Rot, Gold.
+const tv = { bg: '#0b0c0f', row: '#222223', fg: '#f5f5f5', muted: '#9a9ea3', accent: '#e30614', track: '#38393b', good: '#5cc98f', gold: '#f2c94c' };
 const podium = ['#f2c94c', '#c9d3dd', '#e39a6c'];
 const ROTATE_MS = 30_000;
 type Ansicht = 'liste' | 'rennen' | 'einkauf';
@@ -116,6 +121,8 @@ export default function Buero() {
   const teamTarget = team?.target_vehicles ?? 0;
   const teamPct = teamTarget > 0 ? Math.round(((team?.vehicles ?? 0) / teamTarget) * 100) : 0;
   const ratings = data?.ratings ?? {};
+  // Sternespalte nur, wenn es Bewertungen gibt (spart Platz für die Termine rechts).
+  const anyRating = Object.values(ratings).some((x) => x?.avg != null);
   const icons = Object.fromEntries(Object.entries(data?.badges ?? {}).map(([id, list]) => [id, badgeIcons(list)]));
   const top = data?.feed?.[0];
   // Ranglisten-Zeilen messen und so weit verkleinern, dass alle über die Fußzeile passen (nie größer als normal).
@@ -134,28 +141,56 @@ export default function Buero() {
   }, [listH, natural, fit]);
   const k = s * fit;
   const lastComment = top?.comments[top.comments.length - 1];
+  const [clock, setClock] = useState(new Date());
+  useEffect(() => {
+    const t = setInterval(() => setClock(new Date()), 5_000);
+    return () => clearInterval(t);
+  }, []);
+  const bt = berlin(clock);
+  const two = (n: number) => String(n).padStart(2, '0');
+  // Heutige Termine rechts (Dennis 08.12.), nicht bei der Einkäufer-Ansicht.
+  const side = view !== 'einkauf';
+  const [titleThin, titleBold] = view === 'rennen' ? ['Monats-', 'Rennen'] : view === 'einkauf' ? ['Einkäufer-', 'Rangliste'] : ['Verkäufer-', 'Rangliste'];
 
   return (
-    <View style={[styles.root, { padding: 32 * s, gap: 14 * s }]} {...ui('tv')}>
+    <View style={[styles.root, { padding: 30 * s, gap: 16 * s }]} {...ui('tv wl-root')}>
+      {/* Lichtstimmung wie am Willkommensterminal */}
+      <View style={[styles.glow, { width: 900 * s, height: 900 * s, borderRadius: 450 * s, top: -420 * s, left: -260 * s }]} {...ui('wl-glow-a')} />
+      <View style={[styles.glow, { width: 800 * s, height: 800 * s, borderRadius: 400 * s, bottom: -420 * s, right: -200 * s }]} {...ui('wl-glow-c')} />
+      <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} {...ui('wl-lines')} />
       <View style={styles.head}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 24 * s }}>
-          <View style={[styles.logoPlate, { padding: 8 * s }]}>
-            <Logo height={52 * s} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 26 * s }}>
+          <View style={[styles.logoPlate, { borderRadius: 12 * s, paddingVertical: 9 * s, paddingHorizontal: 12 * s }]} {...ui('wl-plate')}>
+            <Image source={logo} accessibilityLabel="Autowelt Prusseit" style={{ height: 46 * s, width: (46 * s * 280) / 80 }} resizeMode="contain" />
           </View>
-          <Text style={[styles.title, { fontSize: 44 * s }]}>{view === 'rennen' ? 'MONATS-RENNEN' : view === 'einkauf' ? 'EINKÄUFER-RANGLISTE' : 'VERKÄUFER-RANGLISTE'}</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 6 * s }}>
-          <Text style={[styles.muted, { fontSize: 20 * s }]}>
-            {view === 'rennen' ? 'Ziellinie = Monatsziel · ' : view === 'einkauf' ? 'Eingekaufte Fahrzeuge laut Asana · ' : ''}
-            {monthLabel(month)}
-          </Text>
-          {view !== 'einkauf' && today && today.total > 0 && (
-            <Text style={[styles.cell, { fontSize: 22 * s }]} {...ui('tv-today')}>
-              📅 Heute im Haus: {today.total} {today.total === 1 ? 'Termin' : 'Termine'}
-              {today.arrived ? <Text style={{ color: tv.muted }}> · {today.arrived} Kunden da</Text> : null}
-              {today.won ? <Text style={{ color: tv.gold }}> · 🏆 {today.won} abgeschlossen</Text> : null}
+          <View style={{ gap: 4 * s }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * s }}>
+              <View style={{ width: 34 * s, height: 3 * s, backgroundColor: tv.accent, borderRadius: 2 }} {...ui('wl-kicker-line')} />
+              <Text style={[styles.kicker, { fontSize: 13 * s, letterSpacing: 4 * s }]}>
+                {view === 'rennen' ? 'ZIELLINIE = MONATSZIEL · ' : view === 'einkauf' ? 'LAUT ASANA · ' : 'AUTOWELT PRUSSEIT · '}
+                {monthLabel(month).toUpperCase()}
+              </Text>
+            </View>
+            <Text style={[styles.titleThin, { fontSize: 46 * s, lineHeight: 52 * s }]} numberOfLines={1}>
+              {titleThin}
+              <Text style={styles.title} {...ui('wl-hello')}>
+                {titleBold}
+                <Text style={{ color: tv.accent }}>.</Text>
+              </Text>
             </Text>
-          )}
+          </View>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={[styles.clock, { fontSize: 58 * s, lineHeight: 62 * s }]}>
+            {two(bt.h)}
+            <Text style={{ color: tv.accent }} {...ui('wl-colon')}>
+              :
+            </Text>
+            {two(bt.m)}
+          </Text>
+          <Text style={[styles.muted, styles.date, { fontSize: 13 * s, letterSpacing: 1.6 * s }]}>
+            {clock.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Berlin' }).toUpperCase()}
+          </Text>
         </View>
       </View>
       {view !== 'einkauf' && teamTarget > 0 && (
@@ -171,6 +206,8 @@ export default function Buero() {
           </Text>
         </View>
       )}
+      <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: 20 * s }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 12 * s }}>
       {view === 'einkauf' ? (
         <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', }} onLayout={onList}>
         <View style={{ gap: 8 * k }} onLayout={onContent}>
@@ -196,33 +233,35 @@ export default function Buero() {
         {rows.map((r) => {
           const reached = r.target_vehicles != null && r.target_vehicles > 0 && r.vehicles >= r.target_vehicles;
           return (
-            <View key={r.seller_id} style={[styles.row, { paddingVertical: 10 * k, paddingHorizontal: 16 * k, gap: 20 * k }]} {...ui(r.rank === 1 ? 'tv-lead' : 'tv-row')}>
+            <View key={r.seller_id} style={[styles.row, { paddingVertical: 10 * k, paddingHorizontal: 14 * k, gap: 14 * k }]} {...ui(r.rank === 1 ? 'tv-lead' : 'tv-row')}>
               <Text style={[styles.cell, { width: 56 * k, fontSize: 32 * k, color: podium[r.rank - 1] ?? tv.fg, textAlign: 'center' }]}>{r.rank}</Text>
-              <View style={{ flex: 1.7, flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
-                <Text style={[styles.cell, { flexShrink: 1, fontSize: 30 * k }]} numberOfLines={1}>
+              <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+                <Text style={[styles.cell, { flexShrink: 1, fontSize: 29 * k }]} numberOfLines={1}>
                   {r.full_name}
                 </Text>
                 {icons[r.seller_id] ? <Text style={{ fontSize: 22 * k, flexShrink: 0 }} numberOfLines={1}>{icons[r.seller_id]}</Text> : null}
               </View>
-              <View style={[styles.track, { flex: 1.3, height: 14 * k }]}>
+              <View style={[styles.track, { width: 120 * k, height: 14 * k }]}>
                 <View style={[styles.fill, { width: `${rankBarShare(r.vehicles, r.target_vehicles, max) * 100}%` }]} {...ui('tv-fill')} />
               </View>
-              <Text style={[styles.cell, { width: 140 * k, fontSize: 30 * k, textAlign: 'right' }]}>
+              <Text style={[styles.cell, { width: 110 * k, fontSize: 30 * k, textAlign: 'right' }]}>
                 {r.vehicles}
                 {r.target_vehicles ? <Text style={{ color: tv.muted }}>/{r.target_vehicles}</Text> : null}
                 {reached ? <Text style={{ color: tv.good }}> ✓</Text> : null}
               </Text>
-              <Text style={[styles.cell, { width: 100 * k, fontSize: 26 * k, textAlign: 'right', color: ratings[r.seller_id] ? tv.gold : tv.track }]}>
-                {stars(ratings[r.seller_id]?.avg ?? null)}
-              </Text>
-              <Text style={[styles.cell, styles.muted, { width: 150 * k, fontSize: 26 * k, textAlign: 'right' }]}>{eur(r.commission)}</Text>
+              {anyRating && (
+                <Text style={[styles.cell, { width: 76 * k, fontSize: 22 * k, textAlign: 'right', color: ratings[r.seller_id] ? tv.gold : tv.track }]}>
+                  {stars(ratings[r.seller_id]?.avg ?? null)}
+                </Text>
+              )}
+              <Text style={[styles.cell, styles.muted, { width: 128 * k, fontSize: 24 * k, textAlign: 'right' }]}>{eur(r.commission)}</Text>
             </View>
           );
         })}
         </View>
       </View>
       )}
-      <Text style={[styles.muted, styles.foot, { fontSize: 20 * s, paddingTop: 10 * s }]} numberOfLines={1}>
+      <Text style={[styles.muted, styles.foot, { fontSize: 18 * s, paddingTop: 10 * s }]} numberOfLines={1}>
         {view === 'einkauf' ? (
           `Gezählt wird jedes Fahrzeug, das diesen Monat in Asana angelegt wurde${deliveryStand ? ` · Stand ${deliveryStand}` : ''}`
         ) : data?.latest ? (
@@ -239,16 +278,28 @@ export default function Buero() {
           'Noch keine Verkäufe'
         )}
       </Text>
+      </View>
+      {side && (
+        <View style={{ width: '29%', minHeight: 0 }}>
+          <BueroToday s={s} />
+        </View>
+      )}
+      </View>
       {party && <Celebration info={party} onDone={endParty} scale={s} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: tv.bg },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, borderBottomWidth: 4, borderColor: tv.accent, paddingBottom: 14 },
-  logoPlate: { backgroundColor: '#fff', borderRadius: 6 },
-  title: { color: tv.fg, fontWeight: '800', letterSpacing: 1.5 },
+  root: { flex: 1, backgroundColor: tv.bg, overflow: 'hidden' },
+  glow: { position: 'absolute' },
+  kicker: { color: 'rgba(255,255,255,0.75)', fontWeight: '800' },
+  titleThin: { color: 'rgba(255,255,255,0.92)', fontWeight: '200', letterSpacing: -1 },
+  clock: { color: '#fff', fontWeight: '200', fontVariant: ['tabular-nums'], letterSpacing: -2 },
+  date: { fontWeight: '700' },
+  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
+  logoPlate: { backgroundColor: '#fff' },
+  title: { color: tv.fg, fontWeight: '900', letterSpacing: -1.5 },
   muted: { color: tv.muted },
   row: { flexDirection: 'row', alignItems: 'center', backgroundColor: tv.row, borderRadius: 8 },
   cell: { color: tv.fg, fontWeight: '700', fontVariant: ['tabular-nums'] },
@@ -258,5 +309,5 @@ const styles = StyleSheet.create({
   teamLabel: { color: '#fff', fontWeight: '800', letterSpacing: 2 },
   teamTrack: { backgroundColor: '#00000040', borderRadius: 11, overflow: 'hidden' },
   teamFill: { height: '100%', backgroundColor: '#fff', borderRadius: 11 },
-  foot: { borderTopWidth: 1, borderColor: tv.track },
+  foot: { borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
 });

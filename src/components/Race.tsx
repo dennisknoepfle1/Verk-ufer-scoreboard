@@ -37,7 +37,7 @@ function Lane({ lane, s, height, delay, icons }: { lane: RaceLane; s: number; he
 
   return (
     <View style={[styles.lane, { height, gap: 14 * s }]}>
-      <View style={{ width: 200 * s }}>
+      <View style={{ width: 235 * s }}>
         <Text style={[styles.name, { fontSize: 24 * s }]} numberOfLines={1}>
           {lane.full_name}
         </Text>
@@ -52,7 +52,7 @@ function Lane({ lane, s, height, delay, icons }: { lane: RaceLane; s: number; he
           </Animated.View>
         </View>
       </View>
-      <Text style={[styles.count, { width: 120 * s, fontSize: 28 * s }]}>
+      <Text style={[styles.count, { width: 100 * s, fontSize: 28 * s }]}>
         {lane.vehicles}
         <Text style={styles.of}>/{lane.finish}</Text>
         {lane.finished ? <Text> 🏁</Text> : null}
