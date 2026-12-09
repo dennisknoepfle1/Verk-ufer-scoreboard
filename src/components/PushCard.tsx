@@ -15,6 +15,8 @@ export function PushCard() {
       ? 'ein Kollege einen Verkauf einträgt, es eine neue Arbeitsanweisung gibt oder ein Termin ansteht'
       : profile?.role === 'buyer'
         ? 'ein Kunde zum Ankauf da ist oder ein Termin ansteht'
+      : profile?.role === 'dispo'
+        ? 'ein Kunde online eine Auslieferung bucht'
       : profile?.role === 'prep'
         ? 'du ein Fahrzeug bereitstellen sollst'
         : profile?.role === 'admin'
