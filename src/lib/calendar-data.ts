@@ -264,3 +264,21 @@ export async function fetchRemindersFor(ids: number[]): Promise<Reminder[]> {
   if (error) throw error;
   return (data ?? []) as Reminder[];
 }
+
+/** Online gebuchte Auslieferungen, die die Dispo noch nicht in Asana eingetragen hat (älteste zuerst). */
+export async function fetchOpenOnlineBookings(): Promise<Appointment[]> {
+  const { data, error } = await supabase
+    .from('appointments')
+    .select('*')
+    .eq('booked_online', true)
+    .is('asana_done_at', null)
+    .order('created_at');
+  if (error) throw error;
+  return (data ?? []).map(fix);
+}
+
+/** „In Asana eingetragen“ abhaken bzw. zurücknehmen (Admin, Dispo). */
+export async function markAsanaDone(id: number, done = true) {
+  const { error } = await supabase.rpc('booking_asana_done', { p_id: id, p_done: done });
+  if (error) throw error;
+}
