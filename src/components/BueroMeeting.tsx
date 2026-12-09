@@ -22,22 +22,33 @@ const lossLabel = (k: string | null) => LOSS_REASONS.find((r) => r.key === k)?.l
 const eur0 = (n: number) => `${Math.round(n).toLocaleString('de-DE')} €`;
 const vehicleOf = (a: Appointment) => [a.vehicle_label, a.stock_no ? `#${a.stock_no}` : a.walk_in ? 'Laufkunde' : null].filter(Boolean).join(' · ');
 
-/** Inhalt so weit verkleinern, dass er in die Höhe passt (Büro-Bildschirm wird nie gescrollt). */
-function useFit() {
+/**
+ * Inhalt so weit verkleinern, dass er in die Höhe passt (Büro-Bildschirm wird nie gescrollt).
+ * Nur verkleinern, nie im selben Durchgang wieder wachsen (sonst schaukelt es, Dennis 09.12.: „wackelt alles“).
+ * Neu ab voller Größe nur, wenn sich die Daten (key) oder die Fensterhöhe ändern.
+ */
+const MIN_F = 0.6;
+
+function useFit(key: string, tag = 0) {
   const [box, setBox] = useState(0);
-  const [natural, setNatural] = useState(0);
+  // gemessene Höhe beim aktuellen Faktor; tag sagt, für welchen Inhalt (z. B. Kartenzahl) gemessen wurde
+  const [measured, setMeasured] = useState({ h: 0, tag });
+  const content = measured.h;
   const [f, setF] = useState(1);
-  const fRef = useRef(1);
-  fRef.current = f;
+  useEffect(() => setF(1), [key, box]);
   useEffect(() => {
-    if (!box || !natural) return;
-    const t = Math.max(0.4, Math.min(1, (box / natural) * 0.97));
-    if (Math.abs(t - f) > 0.02) setF(t);
-  }, [box, natural, f]);
+    if (box && content > box + 1) setF((prev) => Math.max(MIN_F, prev * Math.min(0.97, box / content)));
+  }, [box, content]);
   return {
     f,
-    onBox: (e: LayoutChangeEvent) => setBox(e.nativeEvent.layout.height),
-    onContent: (e: LayoutChangeEvent) => setNatural(e.nativeEvent.layout.height / fRef.current),
+    /** Passt auch in kleinster lesbarer Größe nicht: dann weniger Karten zeigen. */
+    over: measured.tag === tag && f <= MIN_F + 0.001 && box > 0 && content > box + 1,
+    content,
+    onBox: (e: LayoutChangeEvent) => {
+      const h = Math.round(e.nativeEvent.layout.height);
+      setBox((old) => (Math.abs(h - old) > 4 ? h : old));
+    },
+    onContent: (e: LayoutChangeEvent) => setMeasured({ h: Math.round(e.nativeEvent.layout.height), tag }),
   };
 }
 
@@ -74,12 +85,27 @@ export function BueroMeeting({ s }: { s: number }) {
 
   const names = useMemo(() => Object.fromEntries((data?.people ?? []).map((p) => [p.id, p.full_name])), [data?.people]);
   const b = data ? buildBrief(data.list, data.missing, data.reminders, now) : null;
-  const left = useFit();
-  const right = useFit();
+  // Signatur der angezeigten Daten: nur wenn sie sich ändert, wird die Größe neu ermittelt.
+  const sig = b
+    ? [b.missing, b.won, b.today, b.nextDay].map((xs) => xs.map((a) => `${a.id}${a.outcome ?? ''}${a.prepared_at ? 'p' : ''}`).join(',')).join('|') +
+      `|${b.lost.map((x) => `${x.a.id}${x.followUp?.id ?? ''}${x.next?.id ?? ''}`).join(',')}|${b.noShow.map((x) => x.a.id).join(',')}`
+    : '';
+  const [limit, setLimit] = useState(99);
+  const left = useFit(sig, limit);
+  const right = useFit(sig);
+  // Zu viele verlorene Termine für den Bildschirm: von hinten Karten weglassen, Hinweis „+ n weitere“.
+  useEffect(() => setLimit(99), [sig]);
+  const lostCount = b ? b.lost.length + b.noShow.length : 0;
+  useEffect(() => {
+    if (left.over) setLimit((l) => Math.max(1, Math.min(l, lostCount) - 1));
+  }, [left.over, left.content, lostCount]);
   const L = s * left.f;
   const R = s * right.f;
 
   if (!b) return <View style={{ flex: 1 }} />;
+  const lostShown = b.lost.slice(0, limit);
+  const noShowShown = b.noShow.slice(0, Math.max(0, limit - lostShown.length));
+  const hiddenCount = lostCount - lostShown.length - noShowShown.length;
   const seller = (id: string) => names[id] ?? '';
 
   return (
@@ -110,18 +136,23 @@ export function BueroMeeting({ s }: { s: number }) {
           {b.lost.length === 0 && (
             <Text style={[styles.empty, { fontSize: 22 * L }]}>{b.total ? 'Keine verlorenen Termine. Stark! 💪' : 'Am Vortag keine Verkaufstermine.'}</Text>
           )}
-          {b.lost.map((x, n) => (
+          {lostShown.map((x, n) => (
             <LostCard key={x.a.id} x={x} s={L} seller={seller(x.a.seller_id)} n={n} />
           ))}
-          {b.noShow.length > 0 && (
+          {noShowShown.length > 0 && (
             <>
               <Kicker s={L} color="rgba(255,255,255,0.7)">
                 NICHT GEKOMMEN
               </Kicker>
-              {b.noShow.map((x, n) => (
+              {noShowShown.map((x, n) => (
                 <LostCard key={x.a.id} x={x} s={L} seller={seller(x.a.seller_id)} n={n} noShow />
               ))}
             </>
+          )}
+          {hiddenCount > 0 && (
+            <Text style={[styles.empty, { fontSize: 18 * L }]}>
+              + {hiddenCount} weitere ohne Abschluss
+            </Text>
           )}
         </View>
       </View>
