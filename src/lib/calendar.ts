@@ -56,6 +56,8 @@ export type Appointment = {
   walk_in?: boolean;
   /** Vom Kunden über den Buchungslink gebucht (Auslieferung) */
   booked_online?: boolean;
+  /** Dispo hat die Online-Buchung in Asana eingetragen (abgehakt) */
+  asana_done_at?: string | null;
   customer_email?: string | null;
   /** Empfang hat den Verkäufer nochmal angepingt */
   nudge_at?: string | null;

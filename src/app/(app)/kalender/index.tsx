@@ -1,4 +1,5 @@
 import { PushCard } from '@/components/PushCard';
+import { OnlineBookings } from '@/components/calendar/OnlineBookings';
 import { CalendarView } from '@/components/calendar/CalendarView';
 import { CalendarTopBar } from '@/components/calendar/TopBar';
 import { Screen } from '@/components/ui';
@@ -13,6 +14,8 @@ export default function Kalender() {
       <CalendarTopBar back={back} />
       {/* Dispo hat keine Startseite: Push-Schalter hier (Dennis 09.12.: Katharina bekam keine Buchungs-Pushes). */}
       {profile?.role === 'dispo' && <PushCard />}
+      {/* Online-Buchungen abhaken, sobald in Asana eingetragen (Dennis 09.12.) */}
+      {(profile?.role === 'dispo' || profile?.role === 'admin') && <OnlineBookings />}
       <CalendarView />
     </Screen>
   );

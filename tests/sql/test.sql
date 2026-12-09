@@ -1102,5 +1102,26 @@ do $$ begin
 exception when check_violation or raise_exception or insufficient_privilege then null; end $$;
 reset role;
 
+-- Online-Buchungen abhaken (Dispo, 09.12.)
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+set role authenticated;
+do $$ begin
+  perform booking_asana_done((select id from appointments where customer_name = 'Herr Online' limit 1));
+  assert false, 'Verkäufer darf nicht abhaken';
+exception when insufficient_privilege then null; end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false) is not null as login \gset
+set role authenticated;
+do $$ declare v_id bigint := (select a.id from appointments a where a.customer_name = 'Herr Online' limit 1);
+begin
+  assert (select asana_done_at from appointments where appointments.id = v_id) is null, 'anfangs offen';
+  assert booking_asana_done(v_id) is not null, 'Dispo hakt ab';
+  assert (select asana_done_by from appointments where appointments.id = v_id) = auth.uid(), 'wer abgehakt hat';
+  update appointments set asana_done_at = null where appointments.id = v_id;
+  assert (select asana_done_at from appointments where appointments.id = v_id) is not null, 'nicht direkt änderbar';
+  assert booking_asana_done(v_id, false) is null, 'zurücknehmen';
+end $$;
+reset role;
+
 select 'ALLE SQL-TESTS OK' as result;
 
