@@ -1,3 +1,4 @@
+import { PushCard } from '@/components/PushCard';
 import { CalendarView } from '@/components/calendar/CalendarView';
 import { CalendarTopBar } from '@/components/calendar/TopBar';
 import { Screen } from '@/components/ui';
@@ -10,6 +11,8 @@ export default function Kalender() {
   return (
     <Screen maxWidth={760}>
       <CalendarTopBar back={back} />
+      {/* Dispo hat keine Startseite: Push-Schalter hier (Dennis 09.12.: Katharina bekam keine Buchungs-Pushes). */}
+      {profile?.role === 'dispo' && <PushCard />}
       <CalendarView />
     </Screen>
   );
