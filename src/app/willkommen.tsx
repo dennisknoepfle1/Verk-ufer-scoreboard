@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Avatar } from '@/components/calendar/AppointmentRow';
@@ -106,8 +106,6 @@ function useKiosk() {
  * Nur Anzeige (Dennis 05.12.): Begrüßung, „Als Nächstes“, Fahrzeugübergaben und Termine des Tages, Laufband.
  * „Kunde ist da“ meldet weiter der Empfang. Effekte (Licht, Glas, Bewegung) kommen aus design.css (data-ui="wl-…").
  */
-const K_MIN = 0.45;
-
 export default function Willkommen() {
   const token = useToken();
   const { width, height } = useWindowDimensions();
@@ -147,35 +145,42 @@ export default function Willkommen() {
   // Schon begonnene Termine stehen über „Als Nächstes“, sonst wirkt die Reihenfolge verdreht (Dennis 08.12.:
   // 14:00 oben, 13:00 darunter).
   const started = rest.filter((i) => new Date(i.starts_at).getTime() <= now.getTime());
-  const upcoming = rest.filter((i) => !started.includes(i));
+  // Dennis 19.12.: Termine immer groß wie am Anfang, nicht alle auf einmal klein. Passen nicht alle auf den
+  // Bildschirm, werden die spätesten ausgeblendet; sobald frühere wegfallen (30 Min. nach Beginn), rücken sie nach.
+  const queue = [...started, ...rest.filter((i) => !started.includes(i))]; // „Als Nächstes“ steht immer, ist nicht in rest
+  const [limit, setLimit] = useState(Infinity);
+  const shown = new Set(queue.slice(0, limit));
+  const upcoming = rest.filter((i) => !started.includes(i) && shown.has(i));
+  const startedShown = started.filter((i) => shown.has(i));
   const deliveries = upcoming.filter((i) => i.kind === 'auslieferung');
   // Verkaufs- und Ankaufstermine zusammen; das Terminal zeigt nur den Namen (Dennis 07.12.).
   const sales = upcoming.filter((i) => i.kind !== 'auslieferung');
-  // Viele Termine (Dennis 08.12.): Termine je eine Zeile über die volle Breite
-  // (Dennis: lieber ein Termin pro Zeile, dafür groß).
+  // Bei mehreren Terminen fällt der Untertitel weg, damit mehr Termine groß Platz haben.
   const dense = rest.length >= 3;
 
-  // Nicht interaktiv und ohne Scrollen (Dennis 05.12.: oben abgeschnitten): Passt der Inhalt nicht auf den
-  // Bildschirm, wird die Schrift verkleinert (k), die Breite bleibt voll genutzt (Dennis 08.12.: kein Rand links
-  // und rechts). k fängt bei jeder neuen Terminlage wieder oben an und sinkt nur, so pendelt nichts.
-  // Bei vielen Terminen darf die Schrift auch größer werden, bis der Bildschirm voll ist (Dennis 08.12.).
-  const kMax = dense ? 1.3 : 1;
-  const [k, setK] = useState(kMax);
+  // Nicht interaktiv und ohne Scrollen: Die Größe bleibt fest, stattdessen werden Termine von hinten
+  // ausgeblendet, bis alles passt. Bei jeder neuen Terminlage wird wieder mit allen begonnen.
   const [avail, setAvail] = useState(0);
   const [natural, setNatural] = useState(0);
-  const layoutKey = `${width}x${height}|${dense}|${rest.length}|${started.length}|${deliveries.length}|${next?.id ?? ''}|${data ? 1 : 0}|${failed ?? ''}`;
-  useEffect(() => setK(kMax), [layoutKey, kMax]);
-  // Nur auf eine frische Messung reagieren (nicht auf eine alte Höhe nach einem Neustart von k).
+  const layoutKey = `${width}x${height}|${queue.map((i) => i.id).join(',')}|${next?.id ?? ''}|${data ? 1 : 0}|${failed ?? ''}|${avail}`;
+  useEffect(() => setLimit(Infinity), [layoutKey]);
+  // Pro Stufe nur einmal einen Termin wegnehmen, erst die nächste Messung entscheidet über den nächsten.
+  const shrunkAt = useRef<number | null>(null);
+  useEffect(() => {
+    shrunkAt.current = null;
+  }, [layoutKey]);
   const measure = (h: number) => {
     setNatural(h);
-    if (avail > 0 && h > avail + 1) setK((v) => (v > K_MIN ? Math.max(K_MIN, (v * avail) / h - 0.005) : v));
+    const cur = Math.min(limit, queue.length);
+    if (avail > 0 && h > avail + 1 && cur > 0 && shrunkAt.current !== cur) {
+      shrunkAt.current = cur;
+      setLimit(cur - 1);
+    }
   };
-  // g: Kopf, Begrüßung und Zähler bleiben immer in voller Größe; s: Termine, passen sich an.
-  // Erst werden die Termine kleiner (bis 0,6); reicht das nicht, gibt auch die Begrüßung etwas nach (bis 75 %).
-  const g = base * Math.min(1, Math.max(0.75, k / 0.6));
-  const s = base * Math.max(0.6, k);
-  // Reicht auch k nicht, wird als letzter Ausweg das Ganze verkleinert.
-  const fit = k <= K_MIN && avail > 0 && natural > avail ? avail / natural : 1;
+  const g = base;
+  const s = base;
+  // Passt nicht einmal Kopf und „Als Nächstes“ (sehr kleiner Bildschirm), wird als letzter Ausweg verkleinert.
+  const fit = limit <= 0 && avail > 0 && natural > avail ? avail / natural : 1;
   const rs = s;
   const bn = berlin(now);
   const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;
@@ -249,10 +254,10 @@ export default function Willkommen() {
           </Glass>
         )}
 
-        {started.length > 0 && (
+        {startedShown.length > 0 && (
           <View style={{ gap: 12 * rs }}>
             <Section s={s} title="Gerade begonnen" />
-            {started.map((i, n) => (
+            {startedShown.map((i, n) => (
               <Row key={i.id} i={i} s={rs} now={now} n={n} />
             ))}
           </View>
