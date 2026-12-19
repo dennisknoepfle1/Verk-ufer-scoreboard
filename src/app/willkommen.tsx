@@ -106,6 +106,9 @@ function useKiosk() {
  * Nur Anzeige (Dennis 05.12.): Begrüßung, „Als Nächstes“, Fahrzeugübergaben und Termine des Tages, Laufband.
  * „Kunde ist da“ meldet weiter der Empfang. Effekte (Licht, Glas, Bewegung) kommen aus design.css (data-ui="wl-…").
  */
+const SHOW = 4;
+const K_MIN = 0.55;
+
 export default function Willkommen() {
   const token = useToken();
   const { width, height } = useWindowDimensions();
@@ -163,24 +166,33 @@ export default function Willkommen() {
   const [avail, setAvail] = useState(0);
   const [natural, setNatural] = useState(0);
   const layoutKey = `${width}x${height}|${queue.map((i) => i.id).join(',')}|${next?.id ?? ''}|${data ? 1 : 0}|${failed ?? ''}|${avail}`;
-  useEffect(() => setLimit(Infinity), [layoutKey]);
-  // Pro Stufe nur einmal einen Termin wegnehmen, erst die nächste Messung entscheidet über den nächsten.
-  const shrunkAt = useRef<number | null>(null);
+  // Dennis 19.12.: immer 4 Termine sichtbar (mit „Als Nächstes“). Erst werden Termine ab dem 5. ausgeblendet,
+  // dann werden die Termine genau so weit kleiner, dass die 4 passen; spätere rücken nach.
+  const [k, setK] = useState(1);
+  useEffect(() => {
+    setLimit(Infinity);
+    setK(1);
+  }, [layoutKey]);
+  // Pro Stufe nur einmal reagieren, erst die nächste Messung entscheidet über den nächsten Schritt.
+  const shrunkAt = useRef<string | null>(null);
   useEffect(() => {
     shrunkAt.current = null;
   }, [layoutKey]);
   const measure = (h: number) => {
     setNatural(h);
     const cur = Math.min(limit, queue.length);
-    if (avail > 0 && h > avail + 1 && cur > 0 && shrunkAt.current !== cur) {
-      shrunkAt.current = cur;
-      setLimit(cur - 1);
-    }
+    const step = `${k}|${cur}`;
+    if (!(avail > 0 && h > avail + 1) || shrunkAt.current === step) return;
+    shrunkAt.current = step;
+    const keep = SHOW - (next ? 1 : 0);
+    if (cur > keep) setLimit(cur - 1);
+    else if (k > K_MIN) setK(Math.max(K_MIN, (k * avail) / h - 0.005));
+    else if (cur > 0) setLimit(cur - 1);
   };
   const g = base;
-  const s = base;
+  const s = base * k;
   // Passt nicht einmal Kopf und „Als Nächstes“ (sehr kleiner Bildschirm), wird als letzter Ausweg verkleinert.
-  const fit = limit <= 0 && avail > 0 && natural > avail ? avail / natural : 1;
+  const fit = limit <= 0 && k <= K_MIN && avail > 0 && natural > avail ? avail / natural : 1;
   const rs = s;
   const bn = berlin(now);
   const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;
@@ -264,7 +276,7 @@ export default function Willkommen() {
         )}
 
         {/* Als Nächstes */}
-        {next && <Featured i={next} s={s} now={now} />}
+        {next && <Featured i={next} s={s} now={now} compact={queue.length > 0} />}
 
         {deliveries.length > 0 && (
           <View style={{ gap: 12 * rs }}>
@@ -341,7 +353,8 @@ function untilLabel(mins: number): string | null {
 }
 
 /** Großer „Als Nächstes“-Block mit leuchtendem Rand. */
-function Featured({ i, s, now }: { i: WelcomeItem; s: number; now: Date }) {
+/** compact: Ansprechpartner klein unter dem Namen statt eigener Zeile, damit mehr Termine Platz haben (Dennis 19.12.). */
+function Featured({ i, s, now, compact }: { i: WelcomeItem; s: number; now: Date; compact?: boolean }) {
   const t = new Date(i.starts_at);
   const delivery = i.kind === 'auslieferung';
   const until = untilLabel(Math.round((t.getTime() - now.getTime()) / 60000));
@@ -374,18 +387,28 @@ function Featured({ i, s, now }: { i: WelcomeItem; s: number; now: Date }) {
                 Ihr neuer {i.vehicle}
               </Text>
             ) : null}
+            {compact ? (
+              <View style={[styles.sellerRow, { gap: 8 * s, marginTop: 2 * s }]}>
+                <Avatar id={i.seller_id} name={i.seller_name ?? '?'} size={26 * s} />
+                <Text style={[styles.rowSeller, { fontSize: 17 * s }]} numberOfLines={1}>
+                  {i.seller_name ?? 'Unser Team'}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
-        <View style={[styles.divider, { marginVertical: 2 * s }]} />
-        <View style={[styles.sellerRow, { gap: 12 * s }]}>
-          <View style={[styles.avatarRing, delivery && { backgroundColor: GOLD }, { borderRadius: 40 * s, padding: 2 * s }]}>
-            <Avatar id={i.seller_id} name={i.seller_name ?? '?'} size={42 * s} />
+        {!compact && <View style={[styles.divider, { marginVertical: 2 * s }]} />}
+        {!compact && (
+          <View style={[styles.sellerRow, { gap: 12 * s }]}>
+            <View style={[styles.avatarRing, delivery && { backgroundColor: GOLD }, { borderRadius: 40 * s, padding: 2 * s }]}>
+              <Avatar id={i.seller_id} name={i.seller_name ?? '?'} size={42 * s} />
+            </View>
+            <View>
+              <Text style={[styles.sellerKicker, { fontSize: 11 * s, letterSpacing: 2 * s }]}>IHR ANSPRECHPARTNER</Text>
+              <Text style={[styles.sellerName, { fontSize: 19 * s }]}>{i.seller_name ?? 'Unser Team'}</Text>
+            </View>
           </View>
-          <View>
-            <Text style={[styles.sellerKicker, { fontSize: 11 * s, letterSpacing: 2 * s }]}>IHR ANSPRECHPARTNER</Text>
-            <Text style={[styles.sellerName, { fontSize: 19 * s }]}>{i.seller_name ?? 'Unser Team'}</Text>
-          </View>
-        </View>
+        )}
       </View>
     </View>
   );
