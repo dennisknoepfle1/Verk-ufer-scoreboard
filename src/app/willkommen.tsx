@@ -106,7 +106,8 @@ function useKiosk() {
  * Nur Anzeige (Dennis 05.12.): Begrüßung, „Als Nächstes“, Fahrzeugübergaben und Termine des Tages, Laufband.
  * „Kunde ist da“ meldet weiter der Empfang. Effekte (Licht, Glas, Bewegung) kommen aus design.css (data-ui="wl-…").
  */
-const K_SOFT = 0.85;
+const SHOW = 4;
+const K_MIN = 0.55;
 
 export default function Willkommen() {
   const token = useToken();
@@ -165,8 +166,8 @@ export default function Willkommen() {
   const [avail, setAvail] = useState(0);
   const [natural, setNatural] = useState(0);
   const layoutKey = `${width}x${height}|${queue.map((i) => i.id).join(',')}|${next?.id ?? ''}|${data ? 1 : 0}|${failed ?? ''}|${avail}`;
-  // Erst dürfen die Termine ein wenig kleiner werden (bis 85 %, Dennis 19.12.: sonst stehen zu wenige drauf),
-  // reicht das nicht, werden von hinten Termine ausgeblendet.
+  // Dennis 19.12.: immer 4 Termine sichtbar (mit „Als Nächstes“). Erst werden Termine ab dem 5. ausgeblendet,
+  // dann werden die Termine genau so weit kleiner, dass die 4 passen; spätere rücken nach.
   const [k, setK] = useState(1);
   useEffect(() => {
     setLimit(Infinity);
@@ -183,13 +184,15 @@ export default function Willkommen() {
     const step = `${k}|${cur}`;
     if (!(avail > 0 && h > avail + 1) || shrunkAt.current === step) return;
     shrunkAt.current = step;
-    if (k > K_SOFT) setK(Math.max(K_SOFT, (k * avail) / h - 0.005));
+    const keep = SHOW - (next ? 1 : 0);
+    if (cur > keep) setLimit(cur - 1);
+    else if (k > K_MIN) setK(Math.max(K_MIN, (k * avail) / h - 0.005));
     else if (cur > 0) setLimit(cur - 1);
   };
   const g = base;
   const s = base * k;
   // Passt nicht einmal Kopf und „Als Nächstes“ (sehr kleiner Bildschirm), wird als letzter Ausweg verkleinert.
-  const fit = limit <= 0 && k <= K_SOFT && avail > 0 && natural > avail ? avail / natural : 1;
+  const fit = limit <= 0 && k <= K_MIN && avail > 0 && natural > avail ? avail / natural : 1;
   const rs = s;
   const bn = berlin(now);
   const dateText = `${DAYS[bn.dow]}, ${bn.day}. ${MONTHS[bn.month]} ${bn.year}`;
