@@ -19,6 +19,7 @@ const NAV = [
   { href: '/admin/standzeit', label: 'Standzeit' },
   { href: '/admin/anzeige', label: 'Büro-Anzeige' },
   { href: '/admin/vorschau', label: '👁️ Vorschau' },
+  { href: '/arbeitsplatz', label: '🧪 Arbeitsplatz (Test)' },
 ] as const;
 
 export default function AdminLayout() {

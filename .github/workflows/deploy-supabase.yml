@@ -11,7 +11,7 @@ name: Supabase einspielen
 on:
   push:
     branches: [main]
-    paths: ['supabase/migrations/**', 'supabase/functions/**', 'src/lib/process-checks.ts', 'src/lib/mobile-match.ts', '.github/workflows/deploy-supabase.yml']
+    paths: ['supabase/migrations/**', 'supabase/functions/**', 'src/lib/process-checks.ts', 'src/lib/mobile-match.ts', 'src/lib/workplace.ts', '.github/workflows/deploy-supabase.yml']
   workflow_dispatch:
     inputs:
       functions:
