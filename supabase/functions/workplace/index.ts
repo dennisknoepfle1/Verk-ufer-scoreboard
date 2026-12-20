@@ -19,7 +19,9 @@ const json = (body: unknown, status = 200) =>
     headers: {
       'Content-Type': 'application/json',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+      // „*“ wie bei asana-sync: supabase-js schickt je nach Version weitere Kopfzeilen mit (sonst blockiert der Browser).
+      'Access-Control-Allow-Headers': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
     },
   });
 
