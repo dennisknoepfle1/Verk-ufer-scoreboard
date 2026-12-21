@@ -1123,5 +1123,32 @@ begin
 end $$;
 reset role;
 
+-- Feiertage (Dennis 21.12.): 25./26.12. gesperrt, Heiligabend nur bis 12 Uhr; Dispo pflegt die Liste, Verkäufer nicht.
+do $$
+declare
+  n timestamptz := '2026-12-21 08:00 Europe/Berlin';
+  slots timestamptz[];
+begin
+  delete from appointments where kind = 'auslieferung' and starts_at::date between '2026-12-22' and '2026-12-29';
+  slots := array(select x from booking_free_slots(n, n) x);
+  assert not exists (select 1 from unnest(slots) x where (x at time zone 'Europe/Berlin')::date in ('2026-12-25', '2026-12-26')), 'Weihnachten gesperrt';
+  assert exists (select 1 from unnest(slots) x where x = '2026-12-24 11:00 Europe/Berlin'), 'Heiligabend 11 Uhr buchbar';
+  assert not exists (select 1 from unnest(slots) x where x >= '2026-12-24 12:00 Europe/Berlin' and x < '2026-12-25'), 'Heiligabend ab 12 Uhr zu';
+  assert exists (select 1 from unnest(slots) x where x = '2026-12-23 17:00 Europe/Berlin'), 'normaler Tag bis 18 Uhr';
+  assert exists (select 1 from unnest(slots) x where (x at time zone 'Europe/Berlin')::date = '2026-12-28'), 'danach wieder buchbar';
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false) is not null as login \gset
+set role authenticated;
+insert into booking_closures (day, label) values ('2026-12-28', 'Betriebsurlaub');
+delete from booking_closures where day = '2026-12-28';
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+set role authenticated;
+do $$ begin
+  insert into booking_closures (day, label) values ('2026-12-29', 'darf nicht');
+  assert false, 'Verkäufer darf keine Sperren anlegen';
+exception when insufficient_privilege then null; end $$;
+reset role;
+
 select 'ALLE SQL-TESTS OK' as result;
 

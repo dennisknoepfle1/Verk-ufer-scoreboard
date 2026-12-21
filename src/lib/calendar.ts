@@ -445,3 +445,24 @@ export function reminderPresets(startsAt: string, now = new Date()): { label: st
     return true;
   });
 }
+
+/**
+ * Suchbegriffe für die Terminsuche (Dennis 21.12.: Katharina sucht nach Name, Auto, Nummer, egal was).
+ * Jedes Wort muss irgendwo passen. Zeichen, die die Datenbank-Abfrage stören würden, fallen weg; „#164“ wird „164“.
+ */
+export function searchTerms(q: string): string[] {
+  return q
+    .replace(/[,()"*\\%_:;]/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.replace(/^#+/, '').trim())
+    .filter((w) => w.length >= 2 || /^\d$/.test(w))
+    .slice(0, 5);
+}
+
+/** Suchergebnisse: kommende Termine zuerst (nächster oben), dann vergangene (neuester oben). */
+export function sortSearchHits<T extends { starts_at: string }>(list: T[], now = new Date()): { upcoming: T[]; past: T[] } {
+  const t = now.getTime() - 60 * 60_000;
+  const upcoming = list.filter((a) => new Date(a.starts_at).getTime() >= t).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const past = list.filter((a) => new Date(a.starts_at).getTime() < t).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  return { upcoming, past };
+}

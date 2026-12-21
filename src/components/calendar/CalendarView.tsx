@@ -12,6 +12,7 @@ import {
 import { fetchAppointments, fetchMissingOutcomes, fetchPeople } from '@/lib/calendar-data';
 import { useLive } from '@/lib/data';
 import { AppointmentRow, Avatar } from './AppointmentRow';
+import { SearchBox, SearchResults } from './Search';
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -39,6 +40,8 @@ export function CalendarView() {
   const [seller, setSeller] = useState<string>('alle');
   const [kind, setKind] = useState<'alle' | Kind>('alle');
   const [now, setNow] = useState(Date.now());
+  const [query, setQuery] = useState('');
+  const searching = query.trim().length > 0;
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
@@ -126,7 +129,10 @@ export function CalendarView() {
         {role === 'admin' && <QuickLink icon="📊" label="Termin-Quote" onPress={() => router.push('/admin/termine')} />}
       </View>
 
-      {missing.length > 0 && (
+      <SearchBox value={query} onChange={setQuery} />
+      {searching && <SearchResults query={query} people={data?.people ?? []} names={all ? names : undefined} onClear={() => setQuery('')} />}
+
+      {!searching && missing.length > 0 && (
         <Card style={offen ? { borderColor: colors.danger, borderWidth: 2 } : undefined}>
           <H2>📝 Ergebnis eintragen ({missing.length})</H2>
           <Muted>
@@ -140,6 +146,8 @@ export function CalendarView() {
         </Card>
       )}
 
+      {!searching && (
+        <>
       <View style={styles.weekNav}>
         <NavButton label="‹" onPress={() => goWeek(-1)} />
         <Text style={styles.weekLabel}>{weekLabel(week)}</Text>
@@ -214,6 +222,8 @@ export function CalendarView() {
           <Timeline items={d.items} isToday={d.date === today} now={now} names={all ? names : undefined} />
         </View>
       ))}
+        </>
+      )}
     </View>
   );
 }
