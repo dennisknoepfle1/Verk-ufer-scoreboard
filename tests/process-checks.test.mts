@@ -90,6 +90,31 @@ test('Prozessboard: Bestand ohne Inserat nach Grund getrennt (plötzlich offline
   assert.match(fehlt.items[2].detail, /^frisch im Bestand \(1 Tag\)/);
 });
 
+test('Prozessboard: „Passt so“ blendet Bestand ohne Inserat aus, bis es erneut offline geht', () => {
+  const tasks = [
+    task('BMW 330e / VIN: P10787 / #825', 'FZG.-Verkauf (Bestand)', { task_gid: 'weg', created_at: ago(40) }),
+    task('Kia Ceed / Vin: 226028 / #721', 'FZG.-Verkauf (Bestand)', { task_gid: 'weg2', created_at: ago(40) }),
+    task('VW Golf / VIN: 134096 / #787', 'FZG.-Verkauf (Bestand)', { task_gid: 'nie', created_at: ago(40) }),
+  ];
+  const history = [
+    ad('BMW 330e', '0787DK / #825', { synced_at: '2026-11-20T07:37:00Z' }),
+    ad('KIA Ceed', '6028DK / #721', { synced_at: '2026-11-21T09:22:00Z' }),
+  ];
+  const acks = [
+    { task_gid: 'weg', kind: 'weg' as const, last_seen_at: '2026-11-20T07:37:00+00:00', checked_at: ago(0) },
+    { task_gid: 'weg2', kind: 'weg' as const, last_seen_at: '2026-11-01T09:22:00Z', checked_at: ago(20) }, // altes Verschwinden
+    { task_gid: 'nie', kind: 'nie' as const, last_seen_at: null, checked_at: ago(0) },
+  ];
+  const r = runChecks({ tasks, times: [], listings: [], history, acks, mobileReady: true }, NOW);
+  const weg = get(r, 'mobile-weg');
+  assert.deepEqual(weg.items.map((i) => i.key), ['weg2']);
+  assert.deepEqual(weg.done?.map((i) => i.key), ['weg']);
+  assert.deepEqual(weg.items[0].ack, { task_gid: 'weg2', kind: 'weg', last_seen_at: '2026-11-21T09:22:00Z' });
+  const fehlt = get(r, 'mobile-fehlt');
+  assert.equal(fehlt.items.length, 0);
+  assert.deepEqual(fehlt.done?.map((i) => i.key), ['nie']);
+});
+
 test('Prozessboard: ohne mobile.de-Abruf sind nur dessen Kacheln grau', () => {
   const r = runChecks({ tasks: [task('VW Golf / #1', 'FZG.-Administration')], times: [], listings: null, mobileReady: false }, NOW);
   assert.ok(get(r, 'mobile-verkauft').unavailable);

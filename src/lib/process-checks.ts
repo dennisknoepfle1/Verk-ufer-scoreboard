@@ -24,7 +24,15 @@ export type CaseItem = {
   days?: number; // für die Sortierung (länger zuerst)
   warn?: boolean; // gelb statt rot
   tag?: string; // Zwischenüberschrift in der Fall-Liste (z. B. Grund)
+  /** Kann mit „Passt so“ abgehakt werden (Bestand ohne Inserat). */
+  ack?: OfflineAck;
+  /** Schon abgehakt: wann. */
+  ackedAt?: string;
 };
+
+/** „Passt so“ für Bestand ohne Inserat: 'weg' gilt für genau ein Verschwinden (last_seen_at), 'nie' bis zum ersten Inserat. */
+export type OfflineAck = { task_gid: string; kind: 'weg' | 'nie'; last_seen_at: string | null };
+export type OfflineAckRow = OfflineAck & { checked_at: string };
 
 export type CheckGroup = 'Einkauf und Aufbereitung' | 'Verkauf und mobile.de' | 'Auslieferung und Geld' | 'Ordnung in Asana';
 
@@ -34,6 +42,8 @@ export type CheckResult = {
   title: string;
   what: string;
   items: CaseItem[];
+  /** Mit „Passt so“ abgehakte Fälle (zählen nicht, werden eingeklappt gezeigt). */
+  done?: CaseItem[];
   /** Fälle, die nur gelb sind (zählen nicht in die rote Zahl). */
   warnCount?: number;
   /** Prüfung kann gerade nicht rechnen (z. B. mobile.de noch nicht abgerufen). */
@@ -95,6 +105,8 @@ export function runChecks(
     mobileReady: boolean;
     /** Frühere Inserate, die im letzten Abruf fehlten (mit synced_at = zuletzt gesehen). */
     history?: BoardListing[] | null;
+    /** Mit „Passt so“ abgehakte Bestandsfahrzeuge. */
+    acks?: OfflineAckRow[] | null;
   },
   now = Date.now(),
 ): CheckResult[] {
@@ -129,6 +141,9 @@ export function runChecks(
   let sold: CaseItem[] = [];
   let notOnline: CaseItem[] = [];
   let wentOffline: CaseItem[] = [];
+  const doneWeg: CaseItem[] = [];
+  const doneNie: CaseItem[] = [];
+  const ackOf = new Map((input.acks ?? []).map((a) => [`${a.task_gid}:${a.kind}`, a]));
   let noImages: CaseItem[] = [];
   let unknownCount = 0;
   let unknown: CaseItem[] = [];
@@ -183,18 +198,26 @@ export function runChecks(
           euro(gone.price) ? `zuletzt ${euro(gone.price)}` : null,
           stockText,
         ].filter(Boolean);
-        wentOffline.push({
+        const item: CaseItem = {
           ...taskItem(t, parts.join(' · '), off),
           url2: gone.url ? { label: 'Altes Inserat', url: gone.url } : null,
           tag: 'Plötzlich offline: Inserat verschwunden, Auto steht im Bestand',
-        });
+          ack: { task_gid: t.task_gid, kind: 'weg', last_seen_at: gone.synced_at },
+        };
+        // Abgehakt gilt nur für dieses Verschwinden: war das Auto danach wieder online, zählt es neu.
+        const ok = ackOf.get(`${t.task_gid}:weg`);
+        if (ok?.last_seen_at && Date.parse(ok.last_seen_at) >= Date.parse(gone.synced_at) - 1000) doneWeg.push({ ...item, ackedAt: ok.checked_at });
+        else wentOffline.push(item);
       } else if (stockDays <= LIMITS.freshDays && inSince) {
         notOnline.push({ ...taskItem(t, `frisch im Bestand (${stockDays === 0 ? 'seit heute' : tageText(stockDays)}) · Inserat fehlt noch`, stockDays, true), tag: `Frisch im Bestand (bis ${LIMITS.freshDays} Tage)` });
       } else {
         const why = [`${stockText}`, `seit ${dateLabel(MOBILE_WATCH_SINCE + 'T12:00:00Z')} nie auf mobile.de gesehen`];
         if (!finOf(t.name) && !stockNumberOf(t.name)) why.push('Titel ohne FIN-Stellen und Bestandsnummer, Zuordnung nicht möglich');
         else if (stockDays > 30) why.push('nie inseriert oder verkauft und in Asana nicht weitergezogen?');
-        notOnline.push({ ...taskItem(t, why.join(' · '), stockDays), tag: 'Nie online, obwohl schon länger im Bestand' });
+        const item: CaseItem = { ...taskItem(t, why.join(' · '), stockDays), tag: 'Nie online, obwohl schon länger im Bestand', ack: { task_gid: t.task_gid, kind: 'nie', last_seen_at: null } };
+        const ok = ackOf.get(`${t.task_gid}:nie`);
+        if (ok) doneNie.push({ ...item, ackedAt: ok.checked_at });
+        else notOnline.push(item);
       }
     }
     // Plötzlich offline: zuletzt verschwunden zuerst (frische Fehler lassen sich noch zuordnen).
@@ -272,6 +295,7 @@ export function runChecks(
       title: 'Plötzlich offline',
       what: 'Steht in „FZG.-Verkauf (Bestand)“, war schon auf mobile.de online, das Inserat ist aber verschwunden (deaktiviert oder gelöscht). Hier geht Geld verloren: sofort wieder online stellen oder in Asana weiterziehen, falls verkauft. Der Zeitpunkt zeigt, wann das Inserat zuletzt online war (auf 15 Minuten genau); wer es offline genommen hat, verrät mobile.de nicht.',
       items: wentOffline,
+      done: doneWeg,
       unavailable: mobileMissing,
     },
     {
@@ -280,6 +304,7 @@ export function runChecks(
       title: 'Im Bestand, nie online',
       what: `In „FZG.-Verkauf (Bestand)“, aber noch nie ein passendes Inserat auf mobile.de. Rot ab ${LIMITS.freshDays + 1} Tagen im Bestand; frisch hereingekommene Fahrzeuge und Export sind gelb und zählen nicht.${unknownCount ? ` ${unknownCount} ${unknownCount === 1 ? 'Inserat konnte' : 'Inserate konnten'} keiner Aufgabe zugeordnet werden, einzelne Fälle können daher auch eine falsche Nummer im Inserat sein.` : ''}`,
       items: notOnline,
+      done: doneNie,
       warnCount: notOnline.filter((i) => i.warn).length,
       unavailable: mobileMissing,
     },
