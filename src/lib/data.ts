@@ -203,65 +203,149 @@ export async function withRetry<T>(load: () => Promise<T>, delays = RETRY_DELAYS
   }
 }
 
+/** Tabellen, deren Änderungen offene Ansichten neu laden lassen. */
+const LIVE_TABLES = [
+  'sales',
+  'monthly_goals',
+  'package_tiers',
+  'team_goals',
+  'display_settings',
+  'kudos',
+  'asana_sync',
+  'mobile_sync',
+  'work_instructions',
+  'instruction_acks',
+  'appointments',
+  'appointment_reminders',
+];
+
+/**
+ * Ein einziger Live-Kanal je Browser statt einer pro Datenblock: Früher öffnete jeder Block (eine Seite hat bis zu
+ * zehn) einen eigenen Kanal und lud bei jeder Änderung sofort neu. Ein Lob oder Verkauf löste so auf allen
+ * Bildschirmen gleichzeitig Hunderte Abfragen aus, die Datenbank kam ins Stocken und die App ruckelte.
+ */
+const liveListeners = new Set<() => void>();
+let liveChannel: ReturnType<typeof supabase.channel> | null = null;
+let liveTeardown: ReturnType<typeof setTimeout> | null = null;
+
+function subscribeLive(listener: () => void) {
+  liveListeners.add(listener);
+  if (liveTeardown) {
+    clearTimeout(liveTeardown);
+    liveTeardown = null;
+  }
+  if (!liveChannel) {
+    let ch = supabase.channel(`live-${Math.random().toString(36).slice(2)}`);
+    for (const table of LIVE_TABLES) {
+      ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => liveListeners.forEach((l) => l()));
+    }
+    liveChannel = ch.subscribe();
+  }
+  return () => {
+    liveListeners.delete(listener);
+    // Beim Seitenwechsel kurz offen lassen, statt den Kanal sofort ab- und wieder aufzubauen.
+    if (liveListeners.size === 0 && liveChannel && !liveTeardown) {
+      liveTeardown = setTimeout(() => {
+        liveTeardown = null;
+        if (liveListeners.size === 0 && liveChannel) {
+          supabase.removeChannel(liveChannel);
+          liveChannel = null;
+        }
+      }, 10_000);
+    }
+  };
+}
+
+/** Wartezeit nach einer Live-Änderung: gebündelt und je Gerät verstreut, damit nicht alle Bildschirme gleichzeitig laden. */
+export const LIVE_DEBOUNCE_MS = 1_500;
+export const LIVE_JITTER_MS = 2_500;
+
+const pageHidden = () => Platform.OS === 'web' && typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
 export function useLive<T>(load: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const hasData = useRef(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const reload = useCallback(load, deps);
-
-  const run = useCallback(() => {
-    withRetry(reload)
-      .then((d) => {
-        hasData.current = true;
-        setData(d);
-        setError(null);
-      })
-      .catch((e) => {
-        if (!hasData.current) setError(e?.message ?? 'Laden fehlgeschlagen');
-      });
-  }, [reload]);
+  const runRef = useRef<() => void>(() => undefined);
+  const manualReload = useCallback(() => runRef.current(), []);
 
   useEffect(() => {
+    let alive = true;
+    let running = false;
+    let again = false;
+    let pending: ReturnType<typeof setTimeout> | null = null;
+
+    // Nie zwei Ladevorgänge desselben Blocks gleichzeitig: kommt während des Ladens etwas Neues, wird danach einmal nachgeladen.
+    const run = () => {
+      if (running) {
+        again = true;
+        return;
+      }
+      running = true;
+      withRetry(reload)
+        .then((d) => {
+          if (!alive) return;
+          hasData.current = true;
+          setData(d);
+          setError(null);
+        })
+        .catch((e) => {
+          if (alive && !hasData.current) setError(e?.message ?? 'Laden fehlgeschlagen');
+        })
+        .finally(() => {
+          running = false;
+          if (alive && again) {
+            again = false;
+            run();
+          }
+        });
+    };
+
+    // Hintergrund-Tabs laden nicht im Takt mit, sondern einmal, wenn sie wieder sichtbar werden.
+    const runIfVisible = () => {
+      if (!pageHidden()) run();
+    };
+
+    const onChange = () => {
+      // Hintergrund-Tabs holen das beim Sichtbarwerden nach.
+      if (pageHidden() || pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        run();
+      }, LIVE_DEBOUNCE_MS + Math.random() * LIVE_JITTER_MS);
+    };
+
     run();
-    const channel = supabase
-      .channel(`live-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_goals' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'package_tiers' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_goals' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'display_settings' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'kudos' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'asana_sync' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'mobile_sync' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'work_instructions' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'instruction_acks' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, run)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointment_reminders' }, run)
-      .subscribe();
-    const timer = setInterval(run, 60_000);
+    const unsubscribe = subscribeLive(onChange);
+    const timer = setInterval(runIfVisible, 60_000);
     // Zurück aus dem Hintergrund oder wieder Netz: sofort frisch laden statt auf den nächsten Takt zu warten.
     const onVisible = () => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') run();
+      if (!pageHidden()) run();
     };
+    const onOnline = () => run();
     const web = Platform.OS === 'web' && typeof window !== 'undefined';
     if (web) {
       document.addEventListener('visibilitychange', onVisible);
-      window.addEventListener('online', run);
+      window.addEventListener('online', onOnline);
       window.addEventListener('pageshow', onVisible);
     }
+    runRef.current = run;
     return () => {
+      alive = false;
+      if (pending) clearTimeout(pending);
       clearInterval(timer);
-      supabase.removeChannel(channel);
+      unsubscribe();
       if (web) {
         document.removeEventListener('visibilitychange', onVisible);
-        window.removeEventListener('online', run);
+        window.removeEventListener('online', onOnline);
         window.removeEventListener('pageshow', onVisible);
       }
     };
-  }, [run]);
+  }, [reload]);
 
-  return { data, error, reload: run };
+  return { data, error, reload: manualReload };
 }
 
 export type AsanaStatus = { last_attempt_at: string | null; last_success_at: string | null; last_error: string | null; task_count: number };
