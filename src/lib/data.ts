@@ -6,7 +6,7 @@ import { supabase } from './supabase';
 import { groupBadges, type BadgeKey } from './badges';
 import type { Delivery } from './deliveries';
 import type { AsanaVehicle, Listing } from './mobile-match';
-import type { BoardListing, BoardTask, TaskTimes } from './process-checks';
+import type { BoardListing, BoardTask, OfflineAck, OfflineAckRow, TaskTimes } from './process-checks';
 import { financeOf } from './finance';
 
 export type Sale = {
@@ -520,8 +520,17 @@ async function loadAll<T>(page: (from: number, to: number) => PromiseLike<{ data
 }
 
 /** Alles fürs Prozessboard in einem Rutsch. mobile.de darf fehlen (dann sind nur dessen Kacheln grau). */
+/** Prozessboard: Bestandsfahrzeug ohne Inserat als „passt so“ abhaken (oder zurücknehmen). */
+export async function setOfflineOk(ack: OfflineAck, ok: boolean) {
+  const q = ok
+    ? supabase.from('mobile_offline_ok').upsert({ ...ack, checked_at: new Date().toISOString() }, { onConflict: 'task_gid,kind' })
+    : supabase.from('mobile_offline_ok').delete().eq('task_gid', ack.task_gid).eq('kind', ack.kind);
+  const { error } = await q;
+  if (error) throw new Error(error.message);
+}
+
 export async function fetchProcessBoard() {
-  const [tasks, times, listings, status, stored] = await Promise.all([
+  const [tasks, times, listings, status, stored, acks] = await Promise.all([
     loadAll<BoardTask>((a, b) => supabase.rpc('asana_current').range(a, b)),
     loadAll<TaskTimes>((a, b) => supabase.from('asana_lead_times').select('task_gid, eingang_at, section_since').order('task_gid').range(a, b)),
     loadAll<BoardListing>((a, b) => supabase.rpc('mobile_current').range(a, b)).catch(() => null),
@@ -530,9 +539,10 @@ export async function fetchProcessBoard() {
     loadAll<BoardListing>((a, b) =>
       supabase.from('mobile_listings').select('ad_id, vin, internal_number, title, price, url, first_seen_at, synced_at').order('ad_id').range(a, b),
     ).catch(() => null),
+    loadAll<OfflineAckRow>((a, b) => supabase.from('mobile_offline_ok').select('task_gid, kind, last_seen_at, checked_at').order('task_gid').range(a, b)).catch(() => []),
   ]);
   const mobileStatus = status.error ? null : ((status.data as MobileStatus | null) ?? null);
   const current = new Set((listings ?? []).map((l) => l.ad_id));
   const history = stored ? stored.filter((l) => !current.has(l.ad_id)) : null;
-  return { tasks, times, listings, history, mobileStatus, mobileReady: listings != null && Boolean(mobileStatus?.last_success_at) };
+  return { tasks, times, listings, history, acks, mobileStatus, mobileReady: listings != null && Boolean(mobileStatus?.last_success_at) };
 }

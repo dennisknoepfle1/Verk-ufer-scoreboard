@@ -4,8 +4,8 @@ import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-nati
 import { CountUp } from '@/components/CountUp';
 import { MobileSettings, timeLabel } from '@/components/process/MobileSettings';
 import { Button, Loading, Notice, Screen, ui } from '@/components/ui';
-import { fetchProcessBoard, useLive } from '@/lib/data';
-import { redCount, runChecks, type CaseItem, type CheckGroup, type CheckResult } from '@/lib/process-checks';
+import { fetchProcessBoard, setOfflineOk, useLive } from '@/lib/data';
+import { redCount, runChecks, type CaseItem, type CheckGroup, type CheckResult, type OfflineAck } from '@/lib/process-checks';
 
 /**
  * Prozessboard: Leitstand im dunklen Dashboard-Look. Oben die Gesamtlage (Ring + Ampelleiste),
@@ -58,6 +58,17 @@ export default function Prozessboard() {
   const checks = useMemo(() => (data ? runChecks(data) : null), [data]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE);
+  const [ackError, setAckError] = useState<string | null>(null);
+  // „Passt so“ abhaken oder zurücknehmen; danach neu laden, damit der Fall verschwindet bzw. zurückkommt.
+  const onAck = async (ack: OfflineAck, ok: boolean) => {
+    setAckError(null);
+    try {
+      await setOfflineOk(ack, ok);
+      await reload();
+    } catch (e) {
+      setAckError((e as Error).message);
+    }
+  };
 
   if (error && !data) return <Screen><Notice tone="danger">Prozessboard konnte nicht geladen werden: {error}</Notice></Screen>;
   if (!data || !checks) return <Loading />;
@@ -180,7 +191,8 @@ export default function Prozessboard() {
         })}
 
         {/* ---------- Fälle der gewählten Kachel ---------- */}
-        <Detail key={current.key} c={current} shown={shown} onMore={() => setShown(current.items.length)} />
+        {ackError ? <Notice tone="danger">Abhaken hat nicht geklappt: {ackError}</Notice> : null}
+        <Detail key={current.key} c={current} shown={shown} onMore={() => setShown(current.items.length)} onAck={onAck} />
 
         <MobileSettings status={data.mobileStatus} onChanged={reload} />
       </Screen>
@@ -251,7 +263,8 @@ function Tile({ c, active, maxRed, delay, onPress }: { c: CheckResult; active: b
   );
 }
 
-function Detail({ c, shown, onMore }: { c: CheckResult; shown: number; onMore: () => void }) {
+function Detail({ c, shown, onMore, onAck }: { c: CheckResult; shown: number; onMore: () => void; onAck: (ack: OfflineAck, ok: boolean) => Promise<void> }) {
+  const [showDone, setShowDone] = useState(false);
   const s = stateOf(c);
   const tone = toneOf(s);
   const n = redCount(c);
@@ -302,25 +315,44 @@ function Detail({ c, shown, onMore }: { c: CheckResult; shown: number; onMore: (
                     <View style={styles.groupLine} />
                   </View>
                 ) : null}
-                <Row i={i} />
+                <Row i={i} onAck={onAck} />
               </View>
             );
           })}
         </View>
       )}
       {c.items.length > shown && <Button small variant="ghost" title={`Alle ${c.items.length} anzeigen`} onPress={onMore} />}
+      {c.done?.length ? (
+        <View style={{ gap: 6 }}>
+          <Pressable onPress={() => setShowDone((v) => !v)} accessibilityRole="button" style={styles.tagHead}>
+            <Text style={[styles.tagText, { color: pb.good }]}>
+              {showDone ? '▾' : '▸'} ABGEHAKT: PASST SO · {c.done.length}
+            </Text>
+            <View style={styles.groupLine} />
+          </Pressable>
+          {showDone && c.done.map((i) => <Row key={i.key} i={i} onAck={onAck} />)}
+        </View>
+      ) : null}
     </View>
   );
 }
 
-function Row({ i }: { i: CaseItem }) {
+function Row({ i, onAck }: { i: CaseItem; onAck?: (ack: OfflineAck, ok: boolean) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
   const go = (url: string | null | undefined) => (url ? () => Linking.openURL(url) : undefined);
-  const tone = i.warn ? pb.gold : pb.red;
+  const done = Boolean(i.ackedAt);
+  const tone = done ? pb.good : i.warn ? pb.gold : pb.red;
+  const toggle = async () => {
+    if (!i.ack || !onAck || busy) return;
+    setBusy(true);
+    await onAck(i.ack, !done);
+    setBusy(false);
+  };
   return (
     <View style={styles.row} {...ui('pb-row')}>
       <View style={styles.dotWrap}>
         <View style={[styles.dot, { backgroundColor: tone }]} />
-        {!i.warn && <View style={[styles.ping, { borderColor: tone }]} {...ui('pb-ping')} />}
+        {!i.warn && !done && <View style={[styles.ping, { borderColor: tone }]} {...ui('pb-ping')} />}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.rowTitle, i.url ? { color: pb.fg } : null]} numberOfLines={1} onPress={go(i.url)}>
@@ -328,7 +360,19 @@ function Row({ i }: { i: CaseItem }) {
         </Text>
         <Text style={styles.rowSub} numberOfLines={2}>
           {i.detail}
+          {i.ackedAt ? ` · abgehakt ${new Date(i.ackedAt).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}` : ''}
         </Text>
+        {i.ack && onAck ? (
+          <Pressable
+            onPress={toggle}
+            disabled={busy}
+            accessibilityRole="button"
+            style={[styles.ackBtn, done ? styles.ackUndo : null, busy ? { opacity: 0.5 } : null]}
+            {...ui('pb-ack')}
+          >
+            <Text style={[styles.ackText, done ? { color: pb.muted } : null]}>{busy ? '…' : done ? 'Rückgängig' : '✓ Passt so'}</Text>
+          </Pressable>
+        ) : null}
       </View>
       {i.days != null && i.days >= 0 ? (
         <View style={[styles.days, { borderColor: tone }]}>
@@ -407,6 +451,9 @@ const styles = StyleSheet.create({
   days: { borderWidth: 1, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
   daysText: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
   link: { color: '#ff6b75', fontWeight: '800', fontSize: 13 },
+  ackBtn: { alignSelf: 'flex-start', marginTop: 4, borderWidth: 1, borderColor: pb.good, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: 'rgba(92,201,143,0.12)' },
+  ackUndo: { borderColor: 'rgba(255,255,255,0.18)', backgroundColor: 'transparent' },
+  ackText: { color: pb.good, fontWeight: '800', fontSize: 12 },
   tagHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   tagText: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
   alarm: {
