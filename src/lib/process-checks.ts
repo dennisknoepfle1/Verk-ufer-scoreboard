@@ -173,7 +173,7 @@ export function runChecks(
     // - plötzlich offline: war online, Inserat ist verschwunden, Auto steht weiter im Bestand (immer rot),
     // - nie online: steht schon länger als LIMITS.freshDays im Bestand und wurde nie auf mobile.de gesehen (rot),
     // - frisch im Bestand: erst seit ≤ LIMITS.freshDays Tagen in „Verkauf (Bestand)“, Inserat fehlt noch (gelb),
-    // - Export: soll gar nicht online (gelb).
+    // - Export: soll nie online, wird nicht angezeigt.
     const lastSeen = new Map<string, BoardListing>();
     if (input.history?.length) {
       const h = matchListings(input.history, tasks);
@@ -188,9 +188,9 @@ export function runChecks(
       const stockDays = daysSince(inSince ?? t.created_at, now) ?? 0;
       const stockText = inSince ? `${seitTagen(stockDays)} im Bestand` : `angelegt vor ${stockDays} ${stockDays === 1 ? 'Tag' : 'Tagen'} (Bestand-Zeit unbekannt)`;
       const gone = lastSeen.get(t.task_gid);
-      if (exportCar(t)) {
-        notOnline.push({ ...taskItem(t, `EXPORT · soll nicht online · ${stockText}`, stockDays, true), tag: 'Export (soll nicht online)' });
-      } else if (gone?.synced_at) {
+      // Export soll nie online (Dennis 22.12.): taucht hier gar nicht auf.
+      if (exportCar(t)) continue;
+      if (gone?.synced_at) {
         const off = daysSince(gone.synced_at, now) ?? 0;
         const parts = [
           `zuletzt online ${whenLabel(gone.synced_at)}`,
@@ -223,7 +223,7 @@ export function runChecks(
     // Plötzlich offline: zuletzt verschwunden zuerst (frische Fehler lassen sich noch zuordnen).
     const goneAt = (i: CaseItem) => lastSeen.get(i.key)?.synced_at ?? '';
     wentOffline.sort((a, b) => goneAt(b).localeCompare(goneAt(a)));
-    const rank = (i: CaseItem) => (i.warn ? (i.tag?.startsWith('Frisch') ? 1 : 2) : 0);
+    const rank = (i: CaseItem) => (i.warn ? 1 : 0);
     notOnline.sort((a, b) => rank(a) - rank(b) || byDays(a, b));
     imagesKnown = listings.some((l) => l.image_count != null);
     noImages = listings
@@ -302,7 +302,7 @@ export function runChecks(
       key: 'mobile-fehlt',
       group: 'Verkauf und mobile.de',
       title: 'Im Bestand, nie online',
-      what: `In „FZG.-Verkauf (Bestand)“, aber noch nie ein passendes Inserat auf mobile.de. Rot ab ${LIMITS.freshDays + 1} Tagen im Bestand; frisch hereingekommene Fahrzeuge und Export sind gelb und zählen nicht.${unknownCount ? ` ${unknownCount} ${unknownCount === 1 ? 'Inserat konnte' : 'Inserate konnten'} keiner Aufgabe zugeordnet werden, einzelne Fälle können daher auch eine falsche Nummer im Inserat sein.` : ''}`,
+      what: `In „FZG.-Verkauf (Bestand)“, aber noch nie ein passendes Inserat auf mobile.de. Rot ab ${LIMITS.freshDays + 1} Tagen im Bestand; frisch hereingekommene Fahrzeuge sind gelb und zählen nicht. Export-Fahrzeuge sollen nie online und erscheinen hier nicht.${unknownCount ? ` ${unknownCount} ${unknownCount === 1 ? 'Inserat konnte' : 'Inserate konnten'} keiner Aufgabe zugeordnet werden, einzelne Fälle können daher auch eine falsche Nummer im Inserat sein.` : ''}`,
       items: notOnline,
       done: doneNie,
       warnCount: notOnline.filter((i) => i.warn).length,

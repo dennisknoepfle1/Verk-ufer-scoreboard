@@ -41,7 +41,7 @@ test('Prozessboard: jede Prüfung findet ihre Fälle', () => {
   assert.deepEqual(get(r, 'admin').items.map((i) => i.key), ['adm']);
   assert.deepEqual(get(r, 'werkstatt').items.map((i) => i.key), ['ws']); // Audi A4 ohne Spaltenzeit: Anlage vor 10 Tagen
   assert.deepEqual(get(r, 'mobile-verkauft').items.map((i) => i.key), ['AUDI A4 Limo']);
-  assert.deepEqual(get(r, 'mobile-fehlt').items.map((i) => [i.key, Boolean(i.warn)]), [['stock', false], ['export', true]]);
+  assert.deepEqual(get(r, 'mobile-fehlt').items.map((i) => [i.key, Boolean(i.warn)]), [['stock', false]]); // Export erscheint nicht
   assert.equal(redCount(get(r, 'mobile-fehlt')), 1);
   assert.deepEqual(get(r, 'mobile-bilder').items.map((i) => i.key), ['SEAT Leon FR']);
   assert.deepEqual(get(r, 'mobile-unbekannt').items.map((i) => i.key), ['SKODA Octavia']);
@@ -84,7 +84,7 @@ test('Prozessboard: Bestand ohne Inserat nach Grund getrennt (plötzlich offline
   assert.equal(redCount(weg), 2);
   assert.match(weg.items[1].detail, /^zuletzt online Fr\. 20\.11\., 08:37 Uhr · online gewesen seit 22\.10\. · zuletzt 31\.990 € · seit 40 Tagen im Bestand$/);
   const fehlt = get(r, 'mobile-fehlt');
-  assert.deepEqual(fehlt.items.map((i) => [i.key, Boolean(i.warn)]), [['nie', false], ['ohne', false], ['frisch', true], ['export', true]]);
+  assert.deepEqual(fehlt.items.map((i) => [i.key, Boolean(i.warn)]), [['nie', false], ['ohne', false], ['frisch', true]]);
   assert.equal(redCount(fehlt), 2);
   assert.match(fehlt.items[1].detail, /Zuordnung nicht möglich/);
   assert.match(fehlt.items[2].detail, /^frisch im Bestand \(1 Tag\)/);
