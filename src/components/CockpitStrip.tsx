@@ -3,8 +3,8 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ui } from '@/components/ui';
 import { COCKPIT_CHECKS, pipelineCounts } from '@/lib/cockpit';
-import { fetchProcessBoard, useLive } from '@/lib/data';
-import { redCount, runChecks, type CheckResult } from '@/lib/process-checks';
+import { fetchProcessBoard, setOfflineOk, useLive } from '@/lib/data';
+import { redCount, runChecks, type CaseItem, type CheckResult, type OfflineAck } from '@/lib/process-checks';
 
 const RED = '#e30614';
 const GOLD = '#f2c94c';
@@ -17,7 +17,12 @@ const GOOD = '#5cc98f';
  * Lädt getrennt: hakt Asana oder mobile.de, läuft die Rangliste ganz normal weiter.
  */
 export function CockpitStrip({ s, panelHeight }: { s: number; panelHeight: number }) {
-  const { data } = useLive(() => fetchProcessBoard().catch(() => null), []);
+  const { data, reload } = useLive(() => fetchProcessBoard().catch(() => null), []);
+  // „Passt so“ wie im Prozessboard (Dennis 22.12.): abgehakte Fälle verschwinden aus Zahl und Liste.
+  const onAck = async (ack: OfflineAck, ok: boolean) => {
+    await setOfflineOk(ack, ok).catch(() => undefined);
+    await reload();
+  };
   const checks = useMemo(() => (data ? runChecks(data) : null), [data]);
   const pipe = useMemo(() => (data ? pipelineCounts(data.tasks) : null), [data]);
   const [open, setOpen] = useState<string | null>(null);
@@ -87,13 +92,16 @@ export function CockpitStrip({ s, panelHeight }: { s: number; panelHeight: numbe
         );
       })}
 
-      {current && <CasePanel s={s} c={current} height={panelHeight} onClose={() => setOpen(null)} />}
+      {current && <CasePanel s={s} c={current} height={panelHeight} onClose={() => setOpen(null)} onAck={onAck} />}
     </View>
   );
 }
 
-/** Fälle einer Prüfung über der Rangliste; nur Anzeige + Links, Abhaken passiert im Prozessboard. */
-function CasePanel({ s, c, height, onClose }: { s: number; c: CheckResult; height: number; onClose: () => void }) {
+/** Fälle einer Prüfung über der Rangliste, mit Links und „Passt so“ (wo die Prüfung das kennt). */
+function CasePanel({
+  s, c, height, onClose, onAck,
+}: { s: number; c: CheckResult; height: number; onClose: () => void; onAck: (ack: OfflineAck, ok: boolean) => Promise<void> }) {
+  const [showDone, setShowDone] = useState(false);
   const red = redCount(c);
   const go = (url: string | null | undefined) => (url ? () => Linking.openURL(url) : undefined);
   return (
@@ -118,35 +126,22 @@ function CasePanel({ s, c, height, onClose }: { s: number; c: CheckResult; heigh
       </Text>
       <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.12)' }} />
       <View style={{ flex: 1, minHeight: 0 }}>
-        {c.items.length === 0 ? (
+        {c.items.length === 0 && !c.done?.length ? (
           <Text style={[styles.muted, { fontSize: 18 * s, textAlign: 'center', marginTop: 24 * s }]}>✓ Hier läuft alles sauber.</Text>
         ) : (
           // Das Cockpit ist bedienbar (Dennis klickt): lange Listen dürfen hier scrollen.
           <View style={[{ flex: 1, gap: 8 * s }, { overflow: 'scroll' } as object]}>
-            {c.items.map((i) => {
-              const tone = i.warn ? GOLD : '#ff4552';
-              return (
-                <View key={i.key} style={[styles.item, { borderRadius: 14 * s, paddingVertical: 8 * s, paddingHorizontal: 14 * s, gap: 14 * s }]} {...ui('bt-item')}>
-                  <View style={{ width: 10 * s, height: 10 * s, borderRadius: 5 * s, backgroundColor: tone }} />
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 * s }}>
-                    <Text style={[styles.itemTitle, { fontSize: 18 * s }]} numberOfLines={1} onPress={go(i.url)}>
-                      {i.title}
-                    </Text>
-                    <Text style={[styles.muted, { fontSize: 13 * s }]} numberOfLines={1}>
-                      {i.detail}
-                    </Text>
-                  </View>
-                  {i.days != null && i.days >= 0 ? (
-                    <Text style={[styles.num, { color: tone, fontSize: 22 * s }]}>{i.days} T.</Text>
-                  ) : null}
-                  {i.url2 ? (
-                    <Text style={[styles.link, { fontSize: 13 * s }]} onPress={go(i.url2.url)}>
-                      {i.url2.label} ›
-                    </Text>
-                  ) : null}
-                </View>
-              );
-            })}
+            {c.items.map((i) => (
+              <CaseRow key={i.key} s={s} i={i} onAck={onAck} />
+            ))}
+            {c.done?.length ? (
+              <Pressable onPress={() => setShowDone((v) => !v)} accessibilityRole="button" style={{ paddingVertical: 6 * s }}>
+                <Text style={[styles.kicker, { color: GOOD, fontSize: 12 * s, letterSpacing: 2.5 * s }]}>
+                  {showDone ? '▾' : '▸'} ABGEHAKT: PASST SO · {c.done.length}
+                </Text>
+              </Pressable>
+            ) : null}
+            {showDone && c.done?.map((i) => <CaseRow key={i.key} s={s} i={i} onAck={onAck} />)}
           </View>
         )}
       </View>
@@ -154,7 +149,53 @@ function CasePanel({ s, c, height, onClose }: { s: number; c: CheckResult; heigh
   );
 }
 
+function CaseRow({ s, i, onAck }: { s: number; i: CaseItem; onAck: (ack: OfflineAck, ok: boolean) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const done = Boolean(i.ackedAt);
+  const tone = done ? GOOD : i.warn ? GOLD : '#ff4552';
+  const go = (url: string | null | undefined) => (url ? () => Linking.openURL(url) : undefined);
+  const toggle = async () => {
+    if (!i.ack || busy) return;
+    setBusy(true);
+    await onAck(i.ack, !done);
+    setBusy(false);
+  };
+  return (
+    <View style={[styles.item, done && { opacity: 0.6 }, { borderRadius: 14 * s, paddingVertical: 8 * s, paddingHorizontal: 14 * s, gap: 14 * s }]} {...ui('bt-item')}>
+      <View style={{ width: 10 * s, height: 10 * s, borderRadius: 5 * s, backgroundColor: tone }} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 * s }}>
+        <Text style={[styles.itemTitle, { fontSize: 18 * s }]} numberOfLines={1} onPress={go(i.url)}>
+          {i.title}
+        </Text>
+        <Text style={[styles.muted, { fontSize: 13 * s }]} numberOfLines={1}>
+          {i.detail}
+        </Text>
+      </View>
+      {i.days != null && i.days >= 0 ? <Text style={[styles.num, { color: tone, fontSize: 22 * s }]}>{i.days} T.</Text> : null}
+      {i.url2 ? (
+        <Text style={[styles.link, { fontSize: 13 * s }]} onPress={go(i.url2.url)}>
+          {i.url2.label} ›
+        </Text>
+      ) : null}
+      {i.ack ? (
+        <Pressable
+          onPress={toggle}
+          disabled={busy}
+          accessibilityRole="button"
+          style={[styles.ack, done && styles.ackUndo, busy && { opacity: 0.5 }, { borderRadius: 99, paddingVertical: 5 * s, paddingHorizontal: 12 * s }]}
+          {...ui('bt-meet')}
+        >
+          <Text style={[styles.ackText, done && { color: 'rgba(255,255,255,0.6)' }, { fontSize: 13 * s }]}>{busy ? '…' : done ? 'Rückgängig' : '✓ Passt so'}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  ack: { borderWidth: 1, borderColor: 'rgba(92,201,143,0.7)', backgroundColor: 'rgba(92,201,143,0.12)' },
+  ackUndo: { borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'transparent' },
+  ackText: { color: GOOD, fontWeight: '800' },
   box: { backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   alarm: { backgroundColor: 'rgba(227,6,20,0.1)', borderColor: 'rgba(227,6,20,0.45)' },
   rowC: { flexDirection: 'row', alignItems: 'center' },
