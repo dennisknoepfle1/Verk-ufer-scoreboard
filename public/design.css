@@ -565,4 +565,5 @@
   box-shadow: 0 20px 60px -30px rgba(227,6,20,0.8);
   animation: wl-rise .9s cubic-bezier(.2,.8,.2,1) both;
 }
+#root [data-ui~='ck-panel'] { box-shadow: 0 40px 120px -20px rgba(0,0,0,0.95), 0 0 0 1px rgba(227,6,20,0.25); animation: wl-rise .45s cubic-bezier(.2,.8,.2,1) both; }
 #root [data-ui~='bt-panel'] { box-shadow: 0 30px 80px -40px rgba(0,0,0,0.8); animation: wl-rise 1s .2s cubic-bezier(.2,.8,.2,1) both; }
