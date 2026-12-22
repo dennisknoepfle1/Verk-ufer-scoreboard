@@ -28,6 +28,29 @@ export async function fetchAppointments(from: string, to: string): Promise<Appoi
   return (data ?? []).map(fix);
 }
 
+/**
+ * Terminsuche über alle Zeiten: Kunde, Bestandsnummer, Fahrzeug, Telefon, E-Mail, Notizen, Ankauf-Fahrzeug und Verkäufername.
+ * Jedes Wort muss passen (UND), innerhalb eines Worts reicht ein Feld (ODER). Wer was sieht, regelt die Datenbank.
+ */
+export async function searchAppointments(terms: string[], people: Person[], limit = 60): Promise<Appointment[]> {
+  if (!terms.length) return [];
+  let q = supabase.from('appointments').select('*');
+  for (const w of terms) {
+    const like = `*${w}*`;
+    const fields = ['customer_name', 'stock_no', 'vehicle_label', 'customer_phone', 'customer_email', 'notes', 'offer_vehicle'].map((f) => `${f}.ilike.${like}`);
+    const digits = w.replace(/\D/g, '');
+    // Telefonnummern mit Leerzeichen/Strichen: auch nur die Ziffern probieren
+    if (digits.length >= 4 && digits !== w) fields.push(`customer_phone.ilike.*${digits}*`);
+    const lw = w.toLowerCase();
+    const sellers = people.filter((p) => (p.full_name ?? '').toLowerCase().includes(lw)).map((p) => p.id);
+    if (sellers.length) fields.push(`seller_id.in.(${sellers.join(',')})`);
+    q = q.or(fields.join(','));
+  }
+  const { data, error } = await q.order('starts_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return (data ?? []).map(fix);
+}
+
 /** Verkaufstermine, die schon begonnen haben und noch kein Ergebnis haben. */
 export async function fetchMissingOutcomes(sellerId?: string): Promise<Appointment[]> {
   let q = supabase

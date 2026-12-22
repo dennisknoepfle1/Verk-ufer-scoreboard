@@ -7,7 +7,7 @@ import { YesNo } from '@/components/calendar/Inputs';
 import { CalendarTopBar } from '@/components/calendar/TopBar';
 import { Button, Card, colors, Field, H1, H2, Loading, Muted, Notice, Screen } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { bookingUrl, fetchBookingLinks, fetchBookingSettings, renewBookingLink, saveBookingSettings, type BookingSettings } from '@/lib/booking';
+import { bookingUrl, deleteClosure, fetchBookingLinks, fetchClosures, saveClosure, fetchBookingSettings, renewBookingLink, saveBookingSettings, type BookingSettings } from '@/lib/booking';
 import { useLive } from '@/lib/data';
 
 /**
@@ -71,6 +71,7 @@ export default function Links() {
         );
       })}
       {data.length === 0 && <Muted>Noch keine freigegebenen Verkäufer.</Muted>}
+      <ClosuresCard />
       {role === 'admin' && <SettingsCard />}
     </Screen>
   );
@@ -94,6 +95,71 @@ function Renew({ sellerId, onDone }: { sellerId: string; onDone: () => void }) {
   );
 }
 
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const dayText = (d: string) => `${WD[new Date(`${d}T12:00:00`).getDay()]}, ${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+
+/** Feiertage und verkürzte Tage (Dennis 21.12.): an diesen Tagen können Kunden nichts oder nur bis zur Uhrzeit buchen. */
+function ClosuresCard() {
+  const { data, reload } = useLive(() => fetchClosures(), []);
+  const [date, setDate] = useState('');
+  const [until, setUntil] = useState('');
+  const [label, setLabel] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(date.trim());
+  const iso = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+  const validDay = !!iso && !Number.isNaN(new Date(`${iso}T12:00:00`).getTime()) && new Date(`${iso}T12:00:00`).getDate() === Number(m![1]);
+  const validUntil = until.trim() === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(until.trim());
+
+  return (
+    <Card>
+      <H2>🎄 Feiertage und Sperrtage</H2>
+      <Muted>An diesen Tagen können Kunden keine Übergabe online buchen, bei „bis“ nur bis zu dieser Uhrzeit. Du selbst kannst im Kalender trotzdem jeden Termin eintragen.</Muted>
+      {(data ?? []).map((c) => (
+        <View key={c.day} style={styles.closure}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.closureDay}>{dayText(c.day)}</Text>
+            <Text style={styles.closureLabel}>
+              {c.label || 'Gesperrt'} · {c.open_until ? `buchbar bis ${c.open_until.slice(0, 5)} Uhr` : 'ganzer Tag gesperrt'}
+            </Text>
+          </View>
+          <Button
+            small
+            variant="ghost"
+            title="Entfernen"
+            onPress={async () => {
+              const e = await deleteClosure(c.day);
+              setMsg(e ? 'Entfernen hat nicht geklappt.' : null);
+              reload();
+            }}
+          />
+        </View>
+      ))}
+      {data && data.length === 0 && <Muted>Keine Sperrtage eingetragen.</Muted>}
+      <View style={styles.grid}>
+        <Field label="Datum" value={date} onChangeText={setDate} placeholder="31.12.2026" />
+        <Field label="Buchbar bis (leer = ganzer Tag zu)" value={until} onChangeText={setUntil} placeholder="z. B. 12:00" />
+        <Field label="Bezeichnung" value={label} onChangeText={setLabel} placeholder="z. B. Betriebsurlaub" />
+      </View>
+      <Button
+        small
+        title="Tag sperren"
+        disabled={!validDay || !validUntil}
+        onPress={async () => {
+          const e = await saveClosure({ day: iso!, open_until: until.trim() || null, label: label.trim().slice(0, 80) });
+          setMsg(e ? 'Speichern hat nicht geklappt.' : null);
+          if (!e) {
+            setDate('');
+            setUntil('');
+            setLabel('');
+          }
+          reload();
+        }}
+      />
+      {msg && <Text style={{ color: colors.danger, fontWeight: '700' }}>{msg}</Text>}
+    </Card>
+  );
+}
+
 /** Admin: Buchungszeiten. */
 function SettingsCard() {
   const { data, reload } = useLive(() => fetchBookingSettings(), []);
@@ -109,7 +175,7 @@ function SettingsCard() {
   return (
     <Card>
       <H2>⏰ Buchbare Zeiten</H2>
-      <Muted>Gilt für alle Verkäufer. Nur Auslieferungen blockieren sich gegenseitig (nie zwei zur gleichen Zeit), Verkaufstermine zählen nicht. Sonntags nie.</Muted>
+      <Muted>Gilt für alle Verkäufer. Nur Auslieferungen blockieren sich gegenseitig (nie zwei zur gleichen Zeit), Verkaufstermine zählen nicht. Sonntags nie, Feiertage siehe oben.</Muted>
       <View style={styles.grid}>
         <Field label="Mo–Fr ab" value={hhmm(s.book_from)} onChangeText={(t) => set({ book_from: t })} placeholder="09:00" />
         <Field label="Mo–Fr bis" value={hhmm(s.book_to)} onChangeText={(t) => set({ book_to: t })} placeholder="18:00" />
@@ -145,4 +211,7 @@ const styles = StyleSheet.create({
   url: { fontFamily: Platform.OS === 'web' ? 'monospace' : undefined, fontSize: 12, color: colors.fg, backgroundColor: colors.bg, padding: 8, borderRadius: 8 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  closure: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
+  closureDay: { fontWeight: '800', color: colors.fg },
+  closureLabel: { color: colors.muted, fontWeight: '600' },
 });

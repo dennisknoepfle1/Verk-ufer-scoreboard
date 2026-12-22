@@ -73,6 +73,26 @@ export async function saveBookingSettings(s: BookingSettings) {
   return error;
 }
 
+/** Gesperrter oder verkürzter Tag für die Online-Buchung (open_until leer = ganz zu). */
+export type Closure = { day: string; open_until: string | null; label: string };
+
+export async function fetchClosures(): Promise<Closure[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const { data, error } = await supabase.from('booking_closures').select('day, open_until, label').gte('day', today).order('day');
+  if (error) throw error;
+  return (data ?? []) as Closure[];
+}
+
+export async function saveClosure(c: Closure) {
+  const { error } = await supabase.from('booking_closures').upsert(c);
+  return error;
+}
+
+export async function deleteClosure(day: string) {
+  const { error } = await supabase.from('booking_closures').delete().eq('day', day);
+  return error;
+}
+
 export function bookingUrl(token: string, stock?: string | null): string {
   const origin = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://verkaeufer-scoreboard.expo.app';
   const nr = (stock ?? '').replace(/\D/g, '');

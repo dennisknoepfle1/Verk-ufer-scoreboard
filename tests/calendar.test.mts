@@ -181,3 +181,16 @@ test('Ankauf: Fahrzeug Pflicht, Preisvorstellung optional, keine Bestandsnummer'
   const ohne = validateDraft({ ...d, offer_vehicle: 'Polo' });
   assert.ok('row' in ohne && ohne.row.offer_price === null);
 });
+
+test('Terminsuche: Suchbegriffe und Sortierung', async () => {
+  const { searchTerms, sortSearchHits } = await import('../src/lib/calendar.ts');
+  assert.deepEqual(searchTerms('  Müller  #164 '), ['Müller', '164']);
+  assert.deepEqual(searchTerms('Golf, (GTI)'), ['Golf', 'GTI']);
+  assert.deepEqual(searchTerms('a'), []);
+  assert.deepEqual(searchTerms('#7'), ['7']);
+  assert.deepEqual(searchTerms('50%_*'), ['50']);
+  const now = new Date('2026-12-21T12:00:00Z');
+  const r = sortSearchHits([{ starts_at: '2026-12-01T10:00:00Z' }, { starts_at: '2026-12-28T10:00:00Z' }, { starts_at: '2026-12-22T10:00:00Z' }, { starts_at: '2026-12-10T10:00:00Z' }], now);
+  assert.deepEqual(r.upcoming.map((a) => a.starts_at.slice(0, 10)), ['2026-12-22', '2026-12-28']);
+  assert.deepEqual(r.past.map((a) => a.starts_at.slice(0, 10)), ['2026-12-10', '2026-12-01']);
+});
