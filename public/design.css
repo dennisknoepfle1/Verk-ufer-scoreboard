@@ -326,6 +326,7 @@
 }
 #root [data-ui='pb-seg-alarm'] { box-shadow: 0 0 12px rgba(255, 69, 82, 0.6); }
 @media (hover: hover) { #root [data-ui='pb-seg']:hover, #root [data-ui='pb-seg-alarm']:hover { transform: scaleY(1.6); opacity: 1 !important; } }
+#root [data-ui='pb-alarm'] { cursor: pointer; animation: rise 0.6s var(--ease) 0.2s backwards, pb-pulse 2.4s ease-in-out 1s infinite; }
 #root [data-ui='pb-group'] { animation: slide-in 0.6s var(--ease) 0.15s backwards; }
 
 /* Kacheln */

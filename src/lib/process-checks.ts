@@ -2,7 +2,7 @@
 // Reine Rechenlogik ohne Netz, damit testbar. Daten: Asana-Stand (asana_current), Spaltenzeiten (asana_lead_times)
 // und mobile.de-Inserate (mobile_current). Jede Prüfung liefert eine Liste von Fällen; leer = grün.
 
-import { inStock, matchListings, type AsanaVehicle, type Listing, type Match } from './mobile-match.ts';
+import { finOf, inStock, matchListings, stockNumberOf, type AsanaVehicle, type Listing, type Match } from './mobile-match.ts';
 
 export type BoardTask = AsanaVehicle & {
   due_on?: string | null;
@@ -13,7 +13,7 @@ export type BoardTask = AsanaVehicle & {
 };
 
 export type TaskTimes = { task_gid: string; eingang_at: string | null; section_since: string | null };
-export type BoardListing = Listing & { image_count?: number | null };
+export type BoardListing = Listing & { image_count?: number | null; synced_at?: string | null };
 
 export type CaseItem = {
   key: string;
@@ -23,6 +23,7 @@ export type CaseItem = {
   url2?: { label: string; url: string } | null; // zweiter Link (z. B. Inserat zur Aufgabe)
   days?: number; // für die Sortierung (länger zuerst)
   warn?: boolean; // gelb statt rot
+  tag?: string; // Zwischenüberschrift in der Fall-Liste (z. B. Grund)
 };
 
 export type CheckGroup = 'Einkauf und Aufbereitung' | 'Verkauf und mobile.de' | 'Auslieferung und Geld' | 'Ordnung in Asana';
@@ -39,11 +40,30 @@ export type CheckResult = {
   unavailable?: string | null;
 };
 
-export const LIMITS = { adminDays: 7, workshopDays: 30, longRed: 90, longYellow: 60 };
+/** freshDays: so lange darf ein Fahrzeug frisch in „FZG.-Verkauf (Bestand)“ stehen, bevor das fehlende Inserat rot wird. */
+export const LIMITS = { adminDays: 7, workshopDays: 30, longRed: 90, longYellow: 60, freshDays: 3 };
+/** Ab hier beobachten wir mobile.de (erster Abruf); „nie online“ heißt: seitdem nie gesehen. */
+export const MOBILE_WATCH_SINCE = '2026-11-21';
 
 const DAY = 86_400_000;
 const daysSince = (iso: string | null | undefined, now: number) => (iso ? Math.floor((now - Date.parse(iso)) / DAY) : null);
 const tageText = (n: number) => `${n} ${n === 1 ? 'Tag' : 'Tage'}`;
+const WD = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
+/** „Di. 16.12., 08:22 Uhr“ in deutscher Zeit. */
+export function whenLabel(iso: string): string {
+  const d = new Date(iso);
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  const wd = WD[new Date(d.toLocaleString('en-US', { timeZone: 'Europe/Berlin' })).getDay()];
+  return `${wd} ${p.day}.${p.month}., ${p.hour}:${p.minute} Uhr`;
+}
+const dateLabel = (iso: string) => new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' }).format(new Date(iso));
+/** „seit 1 Tag“, „seit 40 Tagen“ */
+const seitTagen = (n: number) => `seit ${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
+const euro = (n: number | null | undefined) => (n != null ? `${Math.round(Number(n)).toLocaleString('de-DE')} €` : null);
 const isStorno = (t: { section: string }) => /storno/i.test(t.section);
 const open = (t: BoardTask) => !t.completed && !isStorno(t);
 const sec = (re: RegExp) => (t: BoardTask) => re.test(t.section);
@@ -68,7 +88,14 @@ const taskItem = (t: BoardTask, detail: string, days?: number, warn?: boolean): 
 const byDays = (a: CaseItem, b: CaseItem) => (b.days ?? -1) - (a.days ?? -1);
 
 export function runChecks(
-  input: { tasks: BoardTask[]; times: TaskTimes[]; listings: BoardListing[] | null; mobileReady: boolean },
+  input: {
+    tasks: BoardTask[];
+    times: TaskTimes[];
+    listings: BoardListing[] | null;
+    mobileReady: boolean;
+    /** Frühere Inserate, die im letzten Abruf fehlten (mit synced_at = zuletzt gesehen). */
+    history?: BoardListing[] | null;
+  },
   now = Date.now(),
 ): CheckResult[] {
   const { tasks, listings } = input;
@@ -101,6 +128,7 @@ export function runChecks(
   // 3) + 4) + 10) mobile.de
   let sold: CaseItem[] = [];
   let notOnline: CaseItem[] = [];
+  let wentOffline: CaseItem[] = [];
   let noImages: CaseItem[] = [];
   let unknownCount = 0;
   let unknown: CaseItem[] = [];
@@ -126,13 +154,54 @@ export function runChecks(
       url2: m.task.permalink_url ? { label: 'Asana', url: m.task.permalink_url } : null,
       days: daysSince(m.listing.first_seen_at, now) ?? undefined,
     }));
-    notOnline = live
-      .filter((t) => isSaleStock(t) && inStock(t) && !listingFor.has(t.task_gid))
-      .map((t) => {
-        const d = daysSince(since(t) ?? t.created_at, now) ?? undefined;
-        return taskItem(t, `im Bestand, aber kein Inserat gefunden${exportCar(t) ? ' · EXPORT' : ''}`, d, exportCar(t));
-      })
-      .sort((a, b) => Number(a.warn ?? false) - Number(b.warn ?? false) || byDays(a, b));
+    // Bestand, aber kein aktuelles Inserat. Unterschieden wird (Dennis, 22.12.2026):
+    // - plötzlich offline: war online, Inserat ist verschwunden, Auto steht weiter im Bestand (immer rot),
+    // - nie online: steht schon länger als LIMITS.freshDays im Bestand und wurde nie auf mobile.de gesehen (rot),
+    // - frisch im Bestand: erst seit ≤ LIMITS.freshDays Tagen in „Verkauf (Bestand)“, Inserat fehlt noch (gelb),
+    // - Export: soll gar nicht online (gelb).
+    const lastSeen = new Map<string, BoardListing>();
+    if (input.history?.length) {
+      const h = matchListings(input.history, tasks);
+      for (const m of [...h.ok, ...h.offline]) {
+        const prev = lastSeen.get(m.task.task_gid);
+        if (!prev || (m.listing as BoardListing).synced_at! > prev.synced_at!) lastSeen.set(m.task.task_gid, m.listing as BoardListing);
+      }
+    }
+    const missing = live.filter((t) => isSaleStock(t) && inStock(t) && !listingFor.has(t.task_gid));
+    for (const t of missing) {
+      const inSince = since(t);
+      const stockDays = daysSince(inSince ?? t.created_at, now) ?? 0;
+      const stockText = inSince ? `${seitTagen(stockDays)} im Bestand` : `angelegt vor ${stockDays} ${stockDays === 1 ? 'Tag' : 'Tagen'} (Bestand-Zeit unbekannt)`;
+      const gone = lastSeen.get(t.task_gid);
+      if (exportCar(t)) {
+        notOnline.push({ ...taskItem(t, `EXPORT · soll nicht online · ${stockText}`, stockDays, true), tag: 'Export (soll nicht online)' });
+      } else if (gone?.synced_at) {
+        const off = daysSince(gone.synced_at, now) ?? 0;
+        const parts = [
+          `zuletzt online ${whenLabel(gone.synced_at)}`,
+          gone.first_seen_at ? `online gewesen seit ${dateLabel(gone.first_seen_at)}` : null,
+          euro(gone.price) ? `zuletzt ${euro(gone.price)}` : null,
+          stockText,
+        ].filter(Boolean);
+        wentOffline.push({
+          ...taskItem(t, parts.join(' · '), off),
+          url2: gone.url ? { label: 'Altes Inserat', url: gone.url } : null,
+          tag: 'Plötzlich offline: Inserat verschwunden, Auto steht im Bestand',
+        });
+      } else if (stockDays <= LIMITS.freshDays && inSince) {
+        notOnline.push({ ...taskItem(t, `frisch im Bestand (${stockDays === 0 ? 'seit heute' : tageText(stockDays)}) · Inserat fehlt noch`, stockDays, true), tag: `Frisch im Bestand (bis ${LIMITS.freshDays} Tage)` });
+      } else {
+        const why = [`${stockText}`, `seit ${dateLabel(MOBILE_WATCH_SINCE + 'T12:00:00Z')} nie auf mobile.de gesehen`];
+        if (!finOf(t.name) && !stockNumberOf(t.name)) why.push('Titel ohne FIN-Stellen und Bestandsnummer, Zuordnung nicht möglich');
+        else if (stockDays > 30) why.push('nie inseriert oder verkauft und in Asana nicht weitergezogen?');
+        notOnline.push({ ...taskItem(t, why.join(' · '), stockDays), tag: 'Nie online, obwohl schon länger im Bestand' });
+      }
+    }
+    // Plötzlich offline: zuletzt verschwunden zuerst (frische Fehler lassen sich noch zuordnen).
+    const goneAt = (i: CaseItem) => lastSeen.get(i.key)?.synced_at ?? '';
+    wentOffline.sort((a, b) => goneAt(b).localeCompare(goneAt(a)));
+    const rank = (i: CaseItem) => (i.warn ? (i.tag?.startsWith('Frisch') ? 1 : 2) : 0);
+    notOnline.sort((a, b) => rank(a) - rank(b) || byDays(a, b));
     imagesKnown = listings.some((l) => l.image_count != null);
     noImages = listings
       .filter((l) => l.image_count === 0)
@@ -198,10 +267,18 @@ export function runChecks(
       unavailable: mobileMissing,
     },
     {
+      key: 'mobile-weg',
+      group: 'Verkauf und mobile.de',
+      title: 'Plötzlich offline',
+      what: 'Steht in „FZG.-Verkauf (Bestand)“, war schon auf mobile.de online, das Inserat ist aber verschwunden (deaktiviert oder gelöscht). Hier geht Geld verloren: sofort wieder online stellen oder in Asana weiterziehen, falls verkauft. Der Zeitpunkt zeigt, wann das Inserat zuletzt online war (auf 15 Minuten genau); wer es offline genommen hat, verrät mobile.de nicht.',
+      items: wentOffline,
+      unavailable: mobileMissing,
+    },
+    {
       key: 'mobile-fehlt',
       group: 'Verkauf und mobile.de',
-      title: 'Im Bestand, aber nicht online',
-      what: `In „FZG.-Verkauf (Bestand)“, aber kein passendes Inserat auf mobile.de. Export-Fahrzeuge sind gelb und zählen nicht.${unknownCount ? ` ${unknownCount} Inserate konnten keiner Aufgabe zugeordnet werden, einzelne Fälle können daher auch eine falsche Nummer im Inserat sein.` : ''}`,
+      title: 'Im Bestand, nie online',
+      what: `In „FZG.-Verkauf (Bestand)“, aber noch nie ein passendes Inserat auf mobile.de. Rot ab ${LIMITS.freshDays + 1} Tagen im Bestand; frisch hereingekommene Fahrzeuge und Export sind gelb und zählen nicht.${unknownCount ? ` ${unknownCount} ${unknownCount === 1 ? 'Inserat konnte' : 'Inserate konnten'} keiner Aufgabe zugeordnet werden, einzelne Fälle können daher auch eine falsche Nummer im Inserat sein.` : ''}`,
       items: notOnline,
       warnCount: notOnline.filter((i) => i.warn).length,
       unavailable: mobileMissing,
