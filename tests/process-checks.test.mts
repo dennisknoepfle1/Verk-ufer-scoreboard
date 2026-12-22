@@ -53,6 +53,43 @@ test('Prozessboard: jede Prüfung findet ihre Fälle', () => {
   assert.deepEqual(get(r, 'asana-ordnung').items.map((i) => [i.title.split(' /')[0], Boolean(i.warn)]), [['Mazda 3', false], ['Fiat 500', true]]);
 });
 
+test('Prozessboard: Bestand ohne Inserat nach Grund getrennt (plötzlich offline / nie online / frisch / Export)', () => {
+  const tasks = [
+    task('BMW 330e / VIN: P10787 / #825', 'FZG.-Verkauf (Bestand)', { task_gid: 'weg' }),
+    task('Kia Ceed / Vin: 226028 / #721', 'FZG.-Verkauf (Bestand)', { task_gid: 'weg2' }),
+    task('VW Golf / VIN: 134096 / #787', 'FZG.-Verkauf (Bestand)', { task_gid: 'nie' }),
+    task('Seat Ibiza / VIN: 121212 / #12', 'FZG.-Verkauf (Bestand)', { task_gid: 'frisch' }),
+    task('Opel Zafira / FIN: 146443 / #444 / EXPORT', 'FZG.-Verkauf (Bestand)', { task_gid: 'export' }),
+    task('Ford Transit / AIK Logistik', 'FZG.-Verkauf (Bestand)', { task_gid: 'ohne' }),
+    task('Skoda Fabia / FIN: 343434 / #34', 'FZG.-Verkauf (Bestand)', { task_gid: 'wieder' }),
+    task('Audi A6 / FIN: 565656 / #56', 'Auslieferung', { task_gid: 'verkauft' }),
+  ];
+  const times = [
+    { task_gid: 'weg', eingang_at: ago(60), section_since: ago(40) },
+    { task_gid: 'weg2', eingang_at: ago(60), section_since: ago(40) },
+    { task_gid: 'nie', eingang_at: ago(60), section_since: ago(20) },
+    { task_gid: 'frisch', eingang_at: ago(10), section_since: ago(1) },
+    { task_gid: 'export', eingang_at: ago(10), section_since: ago(9) },
+  ];
+  const listings = [ad('SKODA Fabia neu', '3434DK / #34')];
+  const history = [
+    ad('BMW 330e', '0787DK / #825', { first_seen_at: ago(30), synced_at: '2026-11-20T07:37:00Z', price: 31990 }),
+    ad('KIA Ceed', '6028DK / #721', { first_seen_at: ago(30), synced_at: '2026-11-21T09:22:00Z' }),
+    ad('SKODA Fabia alt', '3434DK / #34', { synced_at: ago(3) }), // neu eingestellt: kein Fall
+    ad('AUDI A6', '5656DK / #56', { synced_at: ago(2) }), // verkauft und offline: richtig so
+  ];
+  const r = runChecks({ tasks, times, listings, history, mobileReady: true }, NOW);
+  const weg = get(r, 'mobile-weg');
+  assert.deepEqual(weg.items.map((i) => i.key), ['weg2', 'weg']); // zuletzt verschwunden zuerst
+  assert.equal(redCount(weg), 2);
+  assert.match(weg.items[1].detail, /^zuletzt online Fr\. 20\.11\., 08:37 Uhr · online gewesen seit 22\.10\. · zuletzt 31\.990 € · seit 40 Tagen im Bestand$/);
+  const fehlt = get(r, 'mobile-fehlt');
+  assert.deepEqual(fehlt.items.map((i) => [i.key, Boolean(i.warn)]), [['nie', false], ['ohne', false], ['frisch', true], ['export', true]]);
+  assert.equal(redCount(fehlt), 2);
+  assert.match(fehlt.items[1].detail, /Zuordnung nicht möglich/);
+  assert.match(fehlt.items[2].detail, /^frisch im Bestand \(1 Tag\)/);
+});
+
 test('Prozessboard: ohne mobile.de-Abruf sind nur dessen Kacheln grau', () => {
   const r = runChecks({ tasks: [task('VW Golf / #1', 'FZG.-Administration')], times: [], listings: null, mobileReady: false }, NOW);
   assert.ok(get(r, 'mobile-verkauft').unavailable);

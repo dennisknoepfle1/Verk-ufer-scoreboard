@@ -23,6 +23,7 @@ const ICONS: Record<string, string> = {
   admin: '📋',
   werkstatt: '🔧',
   'mobile-verkauft': '🚨',
+  'mobile-weg': '🔌',
   'mobile-fehlt': '📴',
   'mobile-unbekannt': '❓',
   'mobile-bilder': '📷',
@@ -69,7 +70,11 @@ export default function Prozessboard() {
   const health = rated ? Math.round(((rated - red) / rated) * 100) : 0;
   const redCases = checks.reduce((a, c) => a + (c.unavailable ? 0 : redCount(c)), 0);
   const maxRed = Math.max(1, ...checks.map((c) => (c.unavailable ? 0 : redCount(c))));
-  const current = checks.find((c) => c.key === chosen) ?? checks.find((c) => stateOf(c) === 'alarm') ?? checks[0];
+  // „Plötzlich offline“ kostet sofort Geld (Dennis, 22.12.): steht oben als Alarm und ist zuerst geöffnet.
+  const offline = checks.find((c) => c.key === 'mobile-weg');
+  const offlineRed = offline && !offline.unavailable ? redCount(offline) : 0;
+  const current =
+    checks.find((c) => c.key === chosen) ?? (offlineRed ? offline : undefined) ?? checks.find((c) => stateOf(c) === 'alarm') ?? checks[0];
   const choose = (key: string) => {
     setChosen(key);
     setShown(PAGE);
@@ -127,6 +132,22 @@ export default function Prozessboard() {
             })}
           </View>
         </View>
+
+        {offline && offlineRed > 0 && (
+          <Pressable onPress={() => choose(offline.key)} accessibilityRole="button" style={styles.alarm} {...ui('pb-alarm')}>
+            <Text style={styles.alarmIcon}>🔌</Text>
+            <View style={{ flex: 1, minWidth: 220, gap: 2 }}>
+              <Text style={styles.alarmTitle}>
+                {offlineRed} {offlineRed === 1 ? 'Bestandsfahrzeug ist' : 'Bestandsfahrzeuge sind'} plötzlich nicht mehr online
+              </Text>
+              <Text style={styles.alarmSub} numberOfLines={2}>
+                {offline.items.slice(0, 3).map((i) => i.title.split(' /')[0]).join(' · ')}
+                {offline.items.length > 3 ? ` · + ${offline.items.length - 3} weitere` : ''}
+              </Text>
+            </View>
+            <Text style={styles.alarmGo}>Ansehen ›</Text>
+          </Pressable>
+        )}
 
         {/* ---------- Kacheln ---------- */}
         {GROUPS.map((g, gi) => {
@@ -267,9 +288,24 @@ function Detail({ c, shown, onMore }: { c: CheckResult; shown: number; onMore: (
         </View>
       ) : (
         <View style={{ gap: 6 }}>
-          {c.items.slice(0, shown).map((i) => (
-            <Row key={i.key} i={i} />
-          ))}
+          {c.items.slice(0, shown).map((i, idx, list) => {
+            const head = i.tag && i.tag !== list[idx - 1]?.tag;
+            const count = head ? c.items.filter((x) => x.tag === i.tag).length : 0;
+            return (
+              <View key={i.key} style={{ gap: 6 }}>
+                {head ? (
+                  <View style={styles.tagHead}>
+                    <View style={[styles.dot, { backgroundColor: i.warn ? pb.gold : pb.red }]} />
+                    <Text style={[styles.tagText, { color: i.warn ? pb.gold : pb.red }]}>
+                      {i.tag?.toUpperCase()} · {count}
+                    </Text>
+                    <View style={styles.groupLine} />
+                  </View>
+                ) : null}
+                <Row i={i} />
+              </View>
+            );
+          })}
         </View>
       )}
       {c.items.length > shown && <Button small variant="ghost" title={`Alle ${c.items.length} anzeigen`} onPress={onMore} />}
@@ -371,4 +407,14 @@ const styles = StyleSheet.create({
   days: { borderWidth: 1, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
   daysText: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
   link: { color: '#ff6b75', fontWeight: '800', fontSize: 13 },
+  tagHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  tagText: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
+  alarm: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, padding: 16, borderRadius: 18,
+    borderWidth: 1.5, borderColor: pb.red, backgroundColor: 'rgba(90,14,20,0.92)',
+  },
+  alarmIcon: { fontSize: 30 },
+  alarmTitle: { color: pb.fg, fontSize: 19, fontWeight: '800' },
+  alarmSub: { color: '#ffb3b8', fontSize: 13 },
+  alarmGo: { color: pb.fg, fontWeight: '800', fontSize: 14 },
 });
