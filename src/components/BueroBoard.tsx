@@ -9,6 +9,7 @@ import { CockpitStrip } from '@/components/CockpitStrip';
 import { Celebration, type CelebrationInfo } from '@/components/Celebration';
 import { fetchToday } from '@/lib/calendar-data';
 import { Race } from '@/components/Race';
+import { Wheel } from '@/components/Wheel';
 import { ui } from '@/components/ui';
 import { badgeIcons, type BadgeKey } from '@/lib/badges';
 import { fetchBadges, fetchBuyers, fetchDeliveries, fetchDisplayView, fetchFeed, fetchLatestSale, fetchLeaderboard, fetchRatings, fetchTeamProgress, useLive } from '@/lib/data';
@@ -105,6 +106,11 @@ export function BueroBoard({ cockpit = false }: { cockpit?: boolean }) {
     return () => clearTimeout(t);
   }, [meetingOn]);
   const meeting = ansicht === 'meeting' || meetingOn;
+  // Glücksrad im Meeting (Dennis 23.12.): zieht einen Verkäufer für die Aufgabe des Tages.
+  const [wheelOn, setWheelOn] = useState(false);
+  useEffect(() => {
+    if (!meeting) setWheelOn(false);
+  }, [meeting]);
   const [party, setParty] = useState<CelebrationInfo | null>(
     probe ? { key: 'probe', name: 'Max Mustermann', vehicle: 'VW Golf 8 Life' } : null,
   );
@@ -197,6 +203,17 @@ export function BueroBoard({ cockpit = false }: { cockpit?: boolean }) {
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 22 * s }}>
+        {meeting && (
+          <Pressable
+            onPress={() => setWheelOn(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Glücksrad öffnen"
+            style={[styles.meetBtn, styles.meetBtnOn, { borderRadius: 99, paddingVertical: 7 * s, paddingHorizontal: 14 * s }]}
+            {...ui('bt-meet')}
+          >
+            <Text style={[styles.meetText, { fontSize: 13 * s, letterSpacing: 1.5 * s }]}>🎡 GLÜCKSRAD</Text>
+          </Pressable>
+        )}
         {ansicht !== 'meeting' && (
           <Pressable
             onPress={() => setMeetingOn((m) => !m)}
@@ -327,6 +344,14 @@ export function BueroBoard({ cockpit = false }: { cockpit?: boolean }) {
       </View>
       {cockpit && <CockpitStrip s={s} panelHeight={Math.round(height * 0.62)} />}
       </>
+      )}
+      {wheelOn && (
+        <Wheel
+          s={s}
+          people={rows.map((r) => ({ id: r.seller_id, name: r.full_name }))}
+          onClose={() => setWheelOn(false)}
+          onWin={(name, task) => setParty({ key: `wheel-${Date.now()}`, name, vehicle: task, kicker: '🎡 HEUTE DRAN!' })}
+        />
       )}
       {party && <Celebration info={party} onDone={endParty} scale={s} />}
     </View>
