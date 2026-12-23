@@ -567,3 +567,32 @@
 }
 #root [data-ui~='ck-panel'] { box-shadow: 0 40px 120px -20px rgba(0,0,0,0.95), 0 0 0 1px rgba(227,6,20,0.25); animation: wl-rise .45s cubic-bezier(.2,.8,.2,1) both; }
 #root [data-ui~='bt-panel'] { box-shadow: 0 30px 80px -40px rgba(0,0,0,0.8); animation: wl-rise 1s .2s cubic-bezier(.2,.8,.2,1) both; }
+
+/* ---------- Glücksrad im Meeting (Dennis 23.12.: „muss besser aussehen“) ---------- */
+#root [data-ui~='gw-rim'] {
+  background: conic-gradient(from 10deg, #7a5a17, #f7dc8a, #b8892c, #fff2c0, #9c7424, #f2c94c, #7a5a17, #f7dc8a, #b8892c, #7a5a17) !important;
+  box-shadow: 0 0 0 2px rgba(0,0,0,0.6), 0 40px 100px -10px rgba(0,0,0,0.85), 0 0 140px -10px rgba(227,6,20,0.55);
+}
+#root [data-ui~='gw-disc'] { box-shadow: 0 0 0 3px rgba(60,40,5,0.8), inset 0 0 50px rgba(0,0,0,0.5); }
+#root [data-ui~='gw-gloss'] { pointer-events: none; background: radial-gradient(ellipse 70% 55% at 32% 18%, rgba(255,255,255,0.2), rgba(255,255,255,0.05) 45%, transparent 60%); }
+#root [data-ui~='gw-hub'] { box-shadow: 0 0 0 6px rgba(20,14,2,0.55), 0 12px 30px rgba(0,0,0,0.6), inset 0 -6px 14px rgba(0,0,0,0.12); }
+#root [data-ui~='gw-pin'] { filter: drop-shadow(0 6px 8px rgba(0,0,0,0.6)); transform-origin: 50% 20%; }
+#root [data-ui~='gw-bulb'] {
+  background: radial-gradient(circle at 40% 35%, #ffffff, #fff1b8 40%, #e0a92a 100%);
+  box-shadow: 0 0 10px 3px rgba(255,220,120,0.85);
+  animation: gw-blink 1.4s ease-in-out infinite;
+}
+#root [data-ui~='gw-alt'] { animation-delay: -0.7s; }
+#root [data-ui~='gw-fast'] [data-ui~='gw-bulb'] { animation-duration: 0.3s; }
+#root [data-ui~='gw-fast'] [data-ui~='gw-pin'] { animation: gw-tick 0.11s ease-in-out infinite alternate; }
+#root [data-ui~='gw-btn'] {
+  background: linear-gradient(180deg, #ff2b38, #c00410) !important; position: relative; overflow: hidden;
+  box-shadow: 0 22px 50px -14px rgba(227,6,20,0.9), inset 0 1px 0 rgba(255,255,255,0.35);
+}
+#root [data-ui~='gw-btn']::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 30%; left: -40%;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,0.28), transparent);
+  animation: wl-sweep 3.5s ease-in-out infinite;
+}
+@keyframes gw-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; box-shadow: 0 0 3px 1px rgba(255,220,120,0.4); } }
+@keyframes gw-tick { from { transform: rotate(-9deg); } to { transform: rotate(4deg); } }
