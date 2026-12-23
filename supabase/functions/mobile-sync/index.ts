@@ -71,20 +71,37 @@ async function viaSeller(auth: string, customers: string[]): Promise<ListingRow[
   return rows;
 }
 
-/** Fehlt in der Trefferliste die FIN, einmal das Einzel-Inserat lesen (FIN bleibt danach gespeichert). */
-async function fillVins(auth: string, rows: ListingRow[]) {
-  const { data: known } = await db.from('mobile_listings').select('ad_id, vin').not('vin', 'is', null);
-  const vinById = new Map((known ?? []).map((k) => [k.ad_id as string, k.vin as string]));
-  const missing = rows.filter((r) => !r.vin && !(r.vin = vinById.get(r.ad_id) ?? null));
+/**
+ * Einzel-Inserate nachlesen: Die Trefferliste hat meist keine FIN und nur ein Vorschaubild. Das Einzel-Inserat liefert
+ * FIN und alle Bilder (Dennis 23.12.: echte Bilderzahl, 3 Standardbilder sind immer drin). Neue Inserate sofort,
+ * sonst einmal am Tag; je Lauf höchstens 60 Sekunden, der Rest kommt beim nächsten Abruf.
+ */
+async function fillDetails(auth: string, rows: ListingRow[]) {
+  const { data: known } = await db.from('mobile_listings').select('ad_id, vin, details_at');
+  const byId = new Map((known ?? []).map((k) => [k.ad_id as string, k as { vin: string | null; details_at: string | null }]));
+  const dayAgo = Date.now() - 86_400_000;
+  for (const r of rows) {
+    r.vin = r.vin ?? byId.get(r.ad_id)?.vin ?? null;
+    r.image_count = null; // nur aus dem Einzel-Inserat
+  }
+  const age = (r: ListingRow) => {
+    const at = byId.get(r.ad_id)?.details_at;
+    return at ? Date.parse(at) : 0;
+  };
+  const due = rows.filter((r) => !r.vin || age(r) < dayAgo).sort((a, b) => age(a) - age(b)); // nie gelesene zuerst
   const deadline = Date.now() + 60_000;
-  for (let i = 0; i < Math.min(missing.length, 300) && Date.now() < deadline; i += 6) {
+  for (let i = 0; i < due.length && Date.now() < deadline; i += 6) {
     await Promise.all(
-      missing.slice(i, i + 6).map(async (r) => {
+      due.slice(i, i + 6).map(async (r) => {
         try {
           const ad = toListing((await get(auth, `/search-api/ad/${encodeURIComponent(r.ad_id)}`)) as Parameters<typeof toListing>[0]);
-          if (ad?.vin) r.vin = ad.vin;
-          if (!r.internal_number && ad?.internal_number) r.internal_number = ad.internal_number;
-          if (r.image_count == null && ad?.image_count != null) r.image_count = ad.image_count;
+          if (!ad) return;
+          if (ad.vin) r.vin = ad.vin;
+          if (!r.internal_number && ad.internal_number) r.internal_number = ad.internal_number;
+          if (ad.image_count != null) {
+            r.image_count = ad.image_count;
+            r.details_at = new Date().toISOString();
+          }
         } catch {
           // beim nächsten Abruf erneut
         }
@@ -136,7 +153,7 @@ Deno.serve(async (req) => {
 
   // Doppelte (mehrere Kundennummern) entfernen.
   rows = [...new Map(rows.map((r) => [r.ad_id, r])).values()];
-  if (source === 'search') await fillVins(auth, rows);
+  if (source === 'search') await fillDetails(auth, rows);
 
   const { data: n, error } = await db.rpc('mobile_replace', { p_rows: rows });
   if (error) return fail(`Speichern fehlgeschlagen: ${error.message}`);

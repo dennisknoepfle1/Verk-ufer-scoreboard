@@ -429,6 +429,12 @@ do $$ begin
   assert (select count(*) from mobile_current()) = 1, 'nur Inserate aus dem letzten Abruf';
   assert (select price from mobile_listings where ad_id = 'a1') = 11990, 'Preis aktuell';
 end $$;
+-- Bilderzahl nur aus dem Einzel-Inserat (details_at), nicht aus der Trefferliste
+select public.mobile_replace('[{"ad_id":"a1","title":"VW Golf","image_count":"12","details_at":"2026-12-23T10:00:00Z"}]'::jsonb) = 1 as mobile3 \gset
+select public.mobile_replace('[{"ad_id":"a1","title":"VW Golf","image_count":"1"}]'::jsonb) = 1 as mobile4 \gset
+do $$ begin
+  assert (select image_count from mobile_listings where ad_id = 'a1') = 12, 'Bilderzahl aus dem Einzel-Inserat bleibt';
+end $$;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
 set role authenticated;
 do $$ begin
