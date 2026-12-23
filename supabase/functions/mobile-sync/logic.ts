@@ -42,6 +42,8 @@ export type ListingRow = {
   url: string | null;
   /** Anzahl Bilder im Inserat (null = mobile.de hat keine Angabe geliefert). */
   image_count: number | null;
+  /** Wann das Einzel-Inserat gelesen wurde (nur dann ist image_count die echte Bilderzahl). */
+  details_at?: string | null;
 };
 
 /** Ein Inserat aus Seller-API oder Such-API in eine Zeile umwandeln (beide nutzen fast dieselben Felder). */

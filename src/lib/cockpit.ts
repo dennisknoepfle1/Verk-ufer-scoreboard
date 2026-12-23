@@ -32,6 +32,6 @@ export const COCKPIT_CHECKS: { key: string; icon: string; label: string }[] = [
   { key: 'mobile-weg', icon: '🔌', label: 'Plötzlich offline' },
   { key: 'mobile-verkauft', icon: '🚨', label: 'Verkauft, noch online' },
   { key: 'mobile-fehlt', icon: '📴', label: 'Bestand, nie online' },
-  { key: 'mobile-bilder', icon: '📷', label: 'Online ohne Bilder' },
+  { key: 'mobile-bilder', icon: '📷', label: 'Ohne echte Bilder' },
   { key: 'termin', icon: '📅', label: 'Fertig ohne Termin' },
 ];

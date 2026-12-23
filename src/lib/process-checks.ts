@@ -54,6 +54,8 @@ export type CheckResult = {
 export const LIMITS = { adminDays: 7, workshopDays: 30, longRed: 90, longYellow: 60, freshDays: 3 };
 /** Ab hier beobachten wir mobile.de (erster Abruf); „nie online“ heißt: seitdem nie gesehen. */
 export const MOBILE_WATCH_SINCE = '2026-11-21';
+/** So viele Standardbilder hat jedes Inserat (Dennis 23.12.); bis hierhin fehlen echte Fotos vom Auto. */
+export const STANDARD_IMAGES = 3;
 
 const DAY = 86_400_000;
 const daysSince = (iso: string | null | undefined, now: number) => (iso ? Math.floor((now - Date.parse(iso)) / DAY) : null);
@@ -227,11 +229,11 @@ export function runChecks(
     notOnline.sort((a, b) => rank(a) - rank(b) || byDays(a, b));
     imagesKnown = listings.some((l) => l.image_count != null);
     noImages = listings
-      .filter((l) => l.image_count === 0)
+      .filter((l) => l.image_count != null && l.image_count <= STANDARD_IMAGES)
       .map((l) => ({
         key: l.ad_id,
         title: l.title,
-        detail: `keine Bilder${l.internal_number ? ` · Nr. ${l.internal_number}` : ''}`,
+        detail: `${l.image_count === 0 ? 'keine Bilder' : `nur ${l.image_count} ${l.image_count === 1 ? 'Bild' : 'Bilder'} (Standardbilder)`}${l.internal_number ? ` · Nr. ${l.internal_number}` : ''}`,
         url: l.url,
         days: daysSince(l.first_seen_at, now) ?? undefined,
       }))
@@ -320,8 +322,8 @@ export function runChecks(
     {
       key: 'mobile-bilder',
       group: 'Verkauf und mobile.de',
-      title: 'Online ohne Bilder',
-      what: 'Inserate auf mobile.de ohne ein einziges Bild.',
+      title: 'Online ohne echte Bilder',
+      what: `Inserate auf mobile.de mit höchstens ${STANDARD_IMAGES} Bildern, also nur den Standardbildern und ohne Fotos vom Auto. Die Bilderzahl wird einmal am Tag je Inserat nachgelesen.`,
       items: noImages,
       unavailable: mobileMissing ?? (input.mobileReady && !imagesKnown ? 'mobile.de liefert die Bilderzahl erst nach dem nächsten Abruf' : null),
     },

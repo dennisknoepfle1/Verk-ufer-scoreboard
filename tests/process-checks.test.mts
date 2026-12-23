@@ -35,7 +35,7 @@ test('Prozessboard: jede Prüfung findet ihre Fälle', () => {
     { task_gid: 'stock', eingang_at: ago(95), section_since: ago(20) },
     { task_gid: 'online', eingang_at: ago(70), section_since: ago(20) },
   ];
-  const listings = [ad('AUDI A4 Limo', '4172DK / #10'), ad('SEAT Leon FR', '5555DK / #5', { image_count: 0 }), ad('SKODA Octavia', '1234DK / #999')];
+  const listings = [ad('AUDI A4 Limo', '4172DK / #10'), ad('SEAT Leon FR', '5555DK / #5', { image_count: 3 }), ad('SKODA Octavia', '1234DK / #999', { image_count: 4 })];
   const r = runChecks({ tasks, times, listings, mobileReady: true }, NOW);
 
   assert.deepEqual(get(r, 'admin').items.map((i) => i.key), ['adm']);
