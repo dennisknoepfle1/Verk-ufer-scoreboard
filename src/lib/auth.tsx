@@ -10,6 +10,8 @@ export type Profile = {
   full_name: string;
   role: 'seller' | 'admin' | 'dispo' | 'reception' | 'prep' | 'buyer';
   status: 'pending' | 'active' | 'inactive';
+  /** Teamleiter (bleibt Verkäufer, sieht zusätzlich die Teamleiter-Ansicht mit allen Terminen) */
+  team_lead?: boolean;
 };
 
 /** Admin-Vorschau: die App so ansehen, wie sie ein Verkäufer, die Dispo oder der Empfang sieht. */
@@ -72,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     // Ohne Netz nicht ewig warten: nach 6 Sekunden gilt die Anfrage als gescheitert.
-    const query = supabase.from('profiles').select('id, full_name, role, status').eq('id', s.user.id).maybeSingle();
+    const query = supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle();
     const timeout = new Promise<{ data: null; error: { message: string } }>((resolve) =>
       setTimeout(() => resolve({ data: null, error: { message: 'Zeitüberschreitung' } }), 6000),
     );

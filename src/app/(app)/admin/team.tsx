@@ -20,7 +20,7 @@ export default function Team() {
   const { data, reload } = useLive(
     async () => {
       const [{ data: profiles, error: e }, board, team] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, role, status').order('full_name'),
+        supabase.from('profiles').select('*').order('full_name'),
         fetchLeaderboard(month),
         fetchTeamProgress(month),
       ]);
@@ -39,6 +39,12 @@ export default function Team() {
   async function setRole(id: string, role: Profile['role']) {
     const { error: e } = await supabase.from('profiles').update({ role }).eq('id', id);
     setError(e ? 'Rolle konnte nicht geändert werden.' : null);
+    reload();
+  }
+
+  async function setTeamLead(id: string, on: boolean) {
+    const { error: e } = await supabase.from('profiles').update({ team_lead: on }).eq('id', id);
+    setError(e ? 'Teamleiter konnte nicht geändert werden.' : null);
     reload();
   }
 
@@ -106,7 +112,7 @@ export default function Team() {
       {staff.length > 0 && (
         <Card>
           <H2>Rollen für den Kalender</H2>
-          <Muted>Verkäufer sehen nur ihre eigenen Termine. Dispo trägt Auslieferungen für alle Verkäufer ein und sieht alle Termine. Empfang sieht alle Termine, trägt aber nichts ein. Einkäufer tragen eigene Ankaufstermine ein (Kunde verkauft uns sein Auto) und sehen nur diese. Bereitstellung (z. B. Azubi) sieht nur die Fahrzeuge, die ihr zum Bereitstellen gegeben werden, ohne Kundendaten.</Muted>
+          <Muted>Verkäufer sehen nur ihre eigenen Termine. Dispo trägt Auslieferungen für alle Verkäufer ein und sieht alle Termine. Empfang sieht alle Termine, trägt aber nichts ein. Einkäufer tragen eigene Ankaufstermine ein (Kunde verkauft uns sein Auto) und sehen nur diese. Bereitstellung (z. B. Azubi) sieht nur die Fahrzeuge, die ihr zum Bereitstellen gegeben werden, ohne Kundendaten. Ein Teamleiter bleibt Verkäufer und sieht zusätzlich alle Verkaufstermine und Auslieferungen des Teams (nur lesend).</Muted>
           {staff.map((p) => (
             <View key={p.id} style={styles.row}>
               <Text style={[styles.name, p.status === 'inactive' && { color: colors.muted }]} numberOfLines={1}>
@@ -118,6 +124,14 @@ export default function Team() {
                 options={(['seller', 'buyer', 'dispo', 'reception', 'prep'] as const).map((r) => ({ key: r, label: ROLE_LABEL[r] }))}
                 onChange={(r) => r !== p.role && setRole(p.id, r)}
               />
+              {p.role === 'seller' && p.status === 'active' && (
+                <Button
+                  small
+                  variant={p.team_lead ? 'primary' : 'ghost'}
+                  title={p.team_lead ? '👔 Teamleiter' : 'Zum Teamleiter machen'}
+                  onPress={() => setTeamLead(p.id, !p.team_lead)}
+                />
+              )}
               {p.role !== 'seller' && (
                 <Button
                   small
