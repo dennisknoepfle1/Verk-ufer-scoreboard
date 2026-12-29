@@ -20,6 +20,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return; // Datenbank-Anfragen nie aus dem Speicher
+  // Fernseher Empfangshalle (/halle): eigenständige Seite, nie als App-Startseite speichern.
+  if (url.pathname.startsWith('/halle') || url.pathname.startsWith('/gruppe-logos/')) return;
 
   if (req.mode === 'navigate') {
     // Erst Netz; hängt das Netz (z. B. nach dem Ruhezustand) länger als 5 s, die gespeicherte Seite nehmen.

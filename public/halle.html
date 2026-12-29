@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Herzlich willkommen · Prusseit Group</title>
+<meta name="theme-color" content="#0b0c0f" />
+<link rel="manifest" href="/halle.webmanifest" />
+<link rel="icon" href="/icon-192.png" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;500;600;700;800;900&display=swap" />
+<!--
+  Fernseher in der oberen Empfangshalle (Dennis 29.12.). Bewusst eine eigenständige, schlanke Seite ohne App-Bundle:
+  Der eingebaute Browser des Fernsehers ist zu alt für die App (blieb leer). Daher nur einfaches HTML/CSS und
+  altes JavaScript (ES5, kein Intl nötig), Bühne 1920 × 1080 wird per transform auf den Bildschirm skaliert.
+  Logos: /gruppe-logos (aus Dennis' Group_Logos.jpg; „Automobilvertrieb Masterclass“ bewusst nicht dabei).
+-->
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0c0f; cursor: none; }
+  body {
+    font-family: 'Montserrat', Arial, Helvetica, sans-serif; color: #fff;
+    -webkit-user-select: none; user-select: none;
+    background: #0b0c0f;
+    background: -webkit-radial-gradient(50% 0%, ellipse cover, #1a1b21 0%, #0b0c0f 55%, #060608 100%);
+    background: radial-gradient(120% 80% at 50% 0%, #1a1b21 0%, #0b0c0f 55%, #060608 100%);
+  }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden;
+    -webkit-transform-origin: 0 0; -ms-transform-origin: 0 0; transform-origin: 0 0; }
+  .glow { position: absolute; border-radius: 50%; }
+  #g1 { width: 1100px; height: 1100px; top: -520px; right: -300px; background: rgba(227,6,20,0.16);
+    background: -webkit-radial-gradient(center, circle closest-side, rgba(227,6,20,0.34), rgba(227,6,20,0.12) 55%, rgba(227,6,20,0));
+    background: radial-gradient(closest-side, rgba(227,6,20,0.34), rgba(227,6,20,0.12) 55%, rgba(227,6,20,0)); }
+  #g2 { width: 1000px; height: 1000px; top: 300px; left: -480px; background: rgba(120,12,30,0.2);
+    background: -webkit-radial-gradient(center, circle closest-side, rgba(120,12,30,0.5), rgba(120,12,30,0.16) 55%, rgba(120,12,30,0));
+    background: radial-gradient(closest-side, rgba(120,12,30,0.5), rgba(120,12,30,0.16) 55%, rgba(120,12,30,0)); }
+  #g3 { width: 800px; height: 800px; bottom: -420px; right: 200px; background: rgba(84,89,95,0.18);
+    background: -webkit-radial-gradient(center, circle closest-side, rgba(84,89,95,0.45), rgba(84,89,95,0.14) 55%, rgba(84,89,95,0));
+    background: radial-gradient(closest-side, rgba(84,89,95,0.45), rgba(84,89,95,0.14) 55%, rgba(84,89,95,0)); }
+  #lines { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(115deg, rgba(255,255,255,0.025) 0, rgba(255,255,255,0.025) 1px, rgba(255,255,255,0) 1px, rgba(255,255,255,0) 46px); }
+
+  .plate { position: absolute; background: #fff; border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
+  .plate img, .tile img, #spotCard img {
+    position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: auto; max-width: 100%; max-height: 100%; }
+  #group { left: 80px; top: 68px; width: 640px; height: 54px; padding: 18px 26px; }
+  #group .in { position: relative; width: 640px; height: 54px; }
+
+  #clockBox { position: absolute; right: 80px; top: 50px; text-align: right; }
+  #clock { font-size: 92px; line-height: 96px; font-weight: 200; letter-spacing: -3px; }
+  #clock .colon { color: #e30614; font-weight: 300; -webkit-animation: blink 2s steps(1) infinite; animation: blink 2s steps(1) infinite; }
+  #date { font-size: 18px; letter-spacing: 2.4px; font-weight: 700; color: rgba(255,255,255,0.6); margin-top: 6px; }
+
+  #hero { position: absolute; left: 80px; top: 262px; width: 1060px; }
+  .kicker { font-size: 20px; letter-spacing: 6px; font-weight: 800; color: rgba(255,255,255,0.75); }
+  .kline { display: inline-block; width: 70px; height: 4px; background: #e30614; border-radius: 2px; vertical-align: middle;
+    margin-right: 18px; position: relative; top: -2px; box-shadow: 0 0 18px rgba(227,6,20,0.9); }
+  #hello1 { font-size: 140px; line-height: 150px; font-weight: 200; letter-spacing: -4px; color: rgba(255,255,255,0.92); margin-top: 18px; white-space: nowrap; }
+  #hello2 { font-size: 150px; line-height: 166px; font-weight: 900; letter-spacing: -6px; white-space: nowrap; }
+  #hello2 .dot { color: #e30614; }
+  #sub { font-size: 28px; line-height: 40px; font-weight: 500; color: rgba(255,255,255,0.68); margin-top: 20px; width: 900px; }
+
+  #spotBox { position: absolute; right: 80px; top: 306px; width: 600px; }
+  #spotHead { height: 24px; position: relative; margin-bottom: 16px; }
+  #spotHead .kicker { font-size: 16px; letter-spacing: 5px; }
+  #count { position: absolute; right: 0; top: 0; font-size: 16px; letter-spacing: 3px; font-weight: 800; color: #ff6b74; }
+  #spotWrap { border-radius: 34px; padding: 3px; background: rgba(227,6,20,0.6); box-shadow: 0 30px 80px rgba(227,6,20,0.28); }
+  #spotCard { position: relative; height: 330px; border-radius: 31px; background: #fff; overflow: hidden; }
+  #spotCard .in { position: absolute; left: 40px; right: 40px; top: 45px; bottom: 45px; }
+  #bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.12); margin-top: 20px; overflow: hidden; }
+  #barFill { height: 4px; width: 0; background: #e30614; }
+
+  #tiles { position: absolute; left: 80px; top: 840px; width: 1760px; height: 128px; }
+  .tile { position: absolute; top: 0; width: 334px; height: 128px; border-radius: 20px; background: #fff; opacity: 0.82;
+    box-shadow: 0 18px 40px -12px rgba(0,0,0,0.6);
+    -webkit-transition: -webkit-transform .6s, box-shadow .6s, opacity .6s; transition: transform .6s, box-shadow .6s, opacity .6s; }
+  .tile .in { position: absolute; left: 16px; right: 16px; top: 16px; bottom: 16px; }
+  .tile.on { opacity: 1; -webkit-transform: translateY(-10px); transform: translateY(-10px);
+    box-shadow: 0 0 0 3px #e30614, 0 24px 60px -10px rgba(227,6,20,0.65); }
+
+  #ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; background: #0b0c0f;
+    border-top: 1px solid rgba(255,255,255,0.1); overflow: hidden; box-shadow: 0 -20px 50px rgba(0,0,0,0.4); }
+  #badge { position: absolute; left: 0; top: 0; bottom: 0; padding: 0 28px; background: #e30614; z-index: 2;
+    font-size: 18px; letter-spacing: 2px; font-weight: 900; line-height: 72px; }
+  #track { position: absolute; left: 248px; right: 0; top: 0; bottom: 0; overflow: hidden; }
+  #move { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: 72px; font-size: 24px; font-weight: 600; color: rgba(255,255,255,0.85);
+    -webkit-animation: marquee 90s linear infinite; animation: marquee 90s linear infinite; }
+  #move .sep { color: #e30614; padding: 0 30px; }
+
+  .swap { -webkit-animation: swap .9s ease-out both; animation: swap .9s ease-out both; }
+  @-webkit-keyframes swap { from { opacity: 0; -webkit-transform: scale(.94) translateY(14px); } to { opacity: 1; -webkit-transform: none; } }
+  @keyframes swap { from { opacity: 0; transform: scale(.94) translateY(14px); } to { opacity: 1; transform: none; } }
+  @-webkit-keyframes blink { 50% { opacity: 0.15; } }
+  @keyframes blink { 50% { opacity: 0.15; } }
+  @-webkit-keyframes marquee { from { -webkit-transform: translateX(0); } to { -webkit-transform: translateX(-50%); } }
+  @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="glow" id="g1"></div>
+  <div class="glow" id="g2"></div>
+  <div class="glow" id="g3"></div>
+  <div id="lines"></div>
+
+  <div class="plate" id="group"><div class="in"><img src="/gruppe-logos/group.png" alt="Prusseit Group" /></div></div>
+
+  <div id="clockBox">
+    <div id="clock">--<span class="colon">:</span>--</div>
+    <div id="date"></div>
+  </div>
+
+  <div id="hero">
+    <div class="kicker"><span class="kline"></span>SCHÖN, DASS SIE DA SIND</div>
+    <div id="hello1">Herzlich</div>
+    <div id="hello2"><span id="hello2t">willkommen</span><span class="dot">.</span></div>
+    <div id="sub">Ihr persönlicher Ansprechpartner ist gleich für Sie da. Nehmen Sie gerne Platz.</div>
+  </div>
+
+  <div id="spotBox">
+    <div id="spotHead"><span class="kicker">UNSERE UNTERNEHMEN</span><span id="count">01 / 05</span></div>
+    <div id="spotWrap"><div id="spotCard"><div class="in" id="spotIn"><img id="spotImg" src="/gruppe-logos/autowelt.png" alt="" /></div></div></div>
+    <div id="bar"><div id="barFill"></div></div>
+  </div>
+
+  <div id="tiles"></div>
+
+  <div id="ticker">
+    <div id="badge">&#9749; WILLKOMMEN</div>
+    <div id="track"><div id="move"></div></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var BRANDS = [
+    { src: '/gruppe-logos/autowelt.png', name: 'Autowelt Prusseit' },
+    { src: '/gruppe-logos/outlet.png', name: 'Prusseit Auto-Outlet' },
+    { src: '/gruppe-logos/funwork.png', name: 'Prusseit Fun & Work' },
+    { src: '/gruppe-logos/versicherung.png', name: 'Prusseit Versicherungen' },
+    { src: '/gruppe-logos/akademie.png', name: 'Prusseit Akademie' }
+  ];
+  var SPOT_MS = 7000;
+  var TICKER = [
+    'Herzlich willkommen bei der Prusseit Group',
+    'Nehmen Sie gerne Platz – Kaffee und Wasser stehen für Sie bereit',
+    'Ihr Ansprechpartner ist gleich für Sie da',
+    'Fahrzeuge, Finanzierung, Versicherung und Ausbildung – alles unter einem Dach',
+    'Schön, dass Sie da sind'
+  ];
+  var DAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  var MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  function $(id) { return document.getElementById(id); }
+  function two(n) { return n < 10 ? '0' + n : '' + n; }
+
+  // Bühne 1920 × 1080 auf den Bildschirm einpassen und mittig setzen.
+  function fit() {
+    var w = window.innerWidth || document.documentElement.clientWidth;
+    var h = window.innerHeight || document.documentElement.clientHeight;
+    var k = Math.min(w / 1920, h / 1080);
+    var s = $('stage').style;
+    var t = 'scale(' + k + ')';
+    s.webkitTransform = t; s.msTransform = t; s.transform = t;
+    s.left = Math.round((w - 1920 * k) / 2) + 'px';
+    s.top = Math.round((h - 1080 * k) / 2) + 'px';
+  }
+  window.onresize = fit;
+  fit();
+
+  // Deutsche Zeit, auch wenn der Fernseher eine falsche Zeitzone hat (ohne Intl, das alte Browser nicht kennen).
+  function lastSunday(year, month) { // Monat 0-basiert, Tag des letzten Sonntags
+    var d = new Date(Date.UTC(year, month + 1, 0));
+    return d.getUTCDate() - d.getUTCDay();
+  }
+  function berlin(now) {
+    var y = now.getUTCFullYear();
+    var start = Date.UTC(y, 2, lastSunday(y, 2), 1);
+    var end = Date.UTC(y, 9, lastSunday(y, 9), 1);
+    var t = now.getTime();
+    var off = t >= start && t < end ? 2 : 1;
+    var b = new Date(t + off * 3600000);
+    return { h: b.getUTCHours(), m: b.getUTCMinutes(), dow: b.getUTCDay(), day: b.getUTCDate(), month: b.getUTCMonth(), year: b.getUTCFullYear() };
+  }
+  function easter(year) {
+    var a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4;
+    var f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    var i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return { month: Math.floor((h + l - 7 * m + 114) / 31) - 1, day: ((h + l - 7 * m + 114) % 31) + 1 };
+  }
+  // Gleiche Festtagsgrüße wie am Terminal (src/lib/welcome-time.ts), sonst „Herzlich willkommen.“
+  function greeting(b) {
+    var md = (b.month + 1) * 100 + b.day;
+    if (md >= 1224 && md <= 1226) return ['Frohe', 'Weihnachten'];
+    if (md === 1231) return ['Guten', 'Rutsch'];
+    if (md === 101 || md === 102) return ['Frohes', 'neues Jahr'];
+    var e = easter(b.year);
+    var diff = Math.round((Date.UTC(b.year, b.month, b.day) - Date.UTC(b.year, e.month, e.day)) / 86400000);
+    if (diff >= -3 && diff <= 1) return ['Frohe', 'Ostern'];
+    return ['Herzlich', 'willkommen'];
+  }
+  function tick() {
+    var b = berlin(new Date());
+    $('clock').innerHTML = two(b.h) + '<span class="colon">:</span>' + two(b.m);
+    $('date').innerHTML = (DAYS[b.dow] + ', ' + b.day + '. ' + MONTHS[b.month] + ' ' + b.year).toUpperCase();
+    var g = greeting(b);
+    if ($('hello1').innerHTML !== g[0]) $('hello1').innerHTML = g[0];
+    if ($('hello2t').innerHTML !== g[1]) $('hello2t').innerHTML = g[1];
+  }
+  tick();
+  setInterval(tick, 5000);
+
+  // Kacheln unten
+  var tiles = [];
+  var gap = 22, tw = (1760 - gap * (BRANDS.length - 1)) / BRANDS.length;
+  for (var i = 0; i < BRANDS.length; i++) {
+    var t = document.createElement('div');
+    t.className = 'tile';
+    t.style.left = Math.round(i * (tw + gap)) + 'px';
+    t.style.width = Math.round(tw) + 'px';
+    t.innerHTML = '<div class="in"><img src="' + BRANDS[i].src + '" alt="' + BRANDS[i].name + '" /></div>';
+    $('tiles').appendChild(t);
+    tiles.push(t);
+  }
+
+  // Wechselndes Unternehmen rechts
+  var spot = 0;
+  function show() {
+    var b = BRANDS[spot];
+    var inner = $('spotIn');
+    $('spotImg').src = b.src;
+    $('spotImg').alt = b.name;
+    inner.className = 'in';
+    void inner.offsetWidth; // Animation neu starten
+    inner.className = 'in swap';
+    $('count').innerHTML = two(spot + 1) + ' / ' + two(BRANDS.length);
+    for (var i = 0; i < tiles.length; i++) tiles[i].className = i === spot ? 'tile on' : 'tile';
+    var f = $('barFill').style;
+    f.webkitTransition = 'none'; f.transition = 'none'; f.width = '0';
+    void $('barFill').offsetWidth;
+    f.webkitTransition = 'width ' + SPOT_MS + 'ms linear'; f.transition = 'width ' + SPOT_MS + 'ms linear'; f.width = '100%';
+  }
+  show();
+  setInterval(function () { spot = (spot + 1) % BRANDS.length; show(); }, SPOT_MS);
+
+  // Laufband: Text doppelt, damit es nahtlos durchläuft (Tempo ~ 70 Pixel pro Sekunde).
+  var html = '';
+  for (var j = 0; j < TICKER.length; j++) html += TICKER[j] + '<span class="sep">&#9670;</span>';
+  $('move').innerHTML = html + html;
+  var secs = Math.max(40, Math.round($('move').offsetWidth / 2 / 70));
+  $('move').style.webkitAnimationDuration = secs + 's';
+  $('move').style.animationDuration = secs + 's';
+
+  // Vollbild bei Klick oder Taste auf der Fernbedienung (wo der Browser es kann).
+  function full() {
+    var d = document.documentElement;
+    var r = d.requestFullscreen || d.webkitRequestFullscreen || d.webkitRequestFullScreen || d.mozRequestFullScreen || d.msRequestFullscreen;
+    if (r && !(document.fullscreenElement || document.webkitFullscreenElement)) { try { r.call(d); } catch (e) {} }
+  }
+  document.onclick = full;
+  document.onkeydown = full;
+
+  // Läuft tagelang: alle 6 Stunden neu laden, damit Änderungen ankommen (nur mit Netz).
+  setInterval(function () { if (navigator.onLine !== false) location.reload(); }, 6 * 3600000);
+})();
+</script>
+</body>
+</html>
