@@ -121,7 +121,7 @@ export default function Team() {
               </Text>
               <Choice
                 value={p.role}
-                options={(['seller', 'buyer', 'dispo', 'reception', 'prep'] as const).map((r) => ({ key: r, label: ROLE_LABEL[r] }))}
+                options={(['seller', 'buyer', 'dispo', 'reception', 'prep', 'accounting'] as const).map((r) => ({ key: r, label: ROLE_LABEL[r] }))}
                 onChange={(r) => r !== p.role && setRole(p.id, r)}
               />
               {p.role === 'seller' && p.status === 'active' && (

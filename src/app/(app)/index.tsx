@@ -42,6 +42,8 @@ export default function Scoreboard() {
   if (profile?.role === 'prep') return <Redirect href="/bereitstellen" />;
   // Einkäufer arbeiten mit ihren Ankaufsterminen im Kalender.
   if (profile?.role === 'buyer') return <Redirect href="/kalender" />;
+  // Buchhaltung (Jasmin) arbeitet nur mit der Inventur.
+  if (profile?.role === 'accounting') return <Redirect href="/inventur" />;
   const pendingBox = pending.length > 0 && (
     <View style={styles.pending} {...ui('card')}>
           <Text style={styles.pendingTitle}>

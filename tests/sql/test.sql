@@ -1156,5 +1156,91 @@ do $$ begin
 exception when insufficient_privilege then null; end $$;
 reset role;
 
+
+-- ===== Inventur (29.12.2026) =====
+select set_config('request.jwt.claim.sub', '', false) is not null as logout \gset
+revoke update, delete on public.inventory_scans, public.inventory_finds from authenticated;
+grant update (note) on public.inventory_scans to authenticated;
+grant update (note, status, item_id, resolution, resolved_at, resolved_by_name) on public.inventory_finds to authenticated;
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000b1', 'j@x', '{"full_name":"Jasmin"}');
+update profiles set role = 'accounting', status = 'active' where id = '00000000-0000-0000-0000-0000000000b1';
+insert into asana_deliveries (task_gid, name, section, stage, completed, deal_type, created_at) values
+  ('i1', 'VW Golf 8 / Auto1 / FIN: 122980 / #251 / MP', 'FZG.-Verkauf (Bestand)', 'sonstige', false, 'Direkter Ankauf', now()),
+  ('i2', 'Mercedes V 250 / FIN: 500387 / #1', 'FZG.-Verkauf (Bestand)', 'sonstige', false, null, now()),
+  ('i3', 'Kunde X / Audi A6 / FIN: 999999 / #527', 'FZG.-Verkauf (Bestand)', 'sonstige', false, 'Vermittlung', now()),
+  ('i4', 'Alt / BMW X3 / VIN: J23815 / #21', 'Abgeschlossen', 'sonstige', true, null, now() - interval '200 days'),
+  ('i5', 'BMW 320i / VIN: J23815 / #21', 'FZG.-Disposition/ Werkstatt', 'sonstige', false, null, now());
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false) is not null as login \gset
+select inventory_create('Inventur 2026', '2026-12-30', 'Bestand.csv',
+  '[{"line":9,"model":"Mercedes V-250","fin":"3500387","purchase_date":"2022-11-16","price":"41176.47"},
+    {"line":46,"model":"BMW 320i","fin":"23815","purchase_date":"2026-07-29","price":"19497"},
+    {"line":177,"model":"VW Golf 8","fin":"122980","purchase_date":"2026-11-14","price":"17847","transport":"267","handling":"418"},
+    {"line":3,"model":"Audi A4 Avant","fin":"55653","purchase_date":"2021-12-14","price":"20168.07"}]'::jsonb) as inv_id \gset
+do $$ begin
+  assert (select key_nr from inventory_items where line = 177) = '251', 'Golf #251 nicht zugeordnet';
+  assert (select key_nr from inventory_items where line = 9) = '1', 'V-250 #1 (kürzere FIN in Asana) nicht zugeordnet';
+  assert (select key_nr from inventory_items where line = 46) = '21', 'BMW 320i #21 nicht zugeordnet';
+  assert (select asana_gid from inventory_items where line = 46) = 'i5', 'offene Aufgabe sollte gewinnen';
+  assert (select key_nr from inventory_items where line = 3) is null, 'Audi ohne Kachel darf keine Nummer haben';
+end $$;
+
+-- Buchhaltung hakt ab, auch mit älterem Zeitstempel aus der Offline-Warteschlange (neuester gewinnt)
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b1', false) is not null as login \gset
+select inventory_set((select id from inventory_items where line = 177), 'vorhanden', null, null, null, '2026-12-30 10:00+01');
+select inventory_set((select id from inventory_items where line = 177), 'fehlt', 'alt', null, null, '2026-12-30 09:00+01');
+select inventory_set((select id from inventory_items where line = 9), 'fehlt', 'Noch nicht angeliefert (Transport/Logistik)', 'Auto1 Transport', null, now());
+insert into inventory_scans (inventory_id, client_id, raw, key_nr, result) values (:inv_id, 'c1', E'VW Golf 8\n#251\nAuto1\n27.11.2026\nE\n2', '251', 'bestand');
+update inventory_scans set note = 'war ein Golf' where client_id = 'c1';
+insert into inventory_finds (inventory_id, client_id, note, created_by_name) values (:inv_id, 'f1', 'schwarzer A6', 'Jasmin');
+update inventory_finds set status = 'zugeordnet', item_id = (select id from inventory_items where line = 177), resolution = '#251 VW Golf 8' where client_id = 'f1';
+do $$ begin
+  assert (select status from inventory_finds where client_id = 'f1') = 'zugeordnet', 'Fund nicht zugeordnet';
+end $$;
+do $$ begin
+  assert (select status from inventory_items where line = 177) = 'vorhanden', 'älterer Offline-Stand hat neueren überschrieben';
+  assert (select checked_by_name from inventory_items where line = 177) = 'Jasmin', 'Name fehlt';
+  assert (select reason from inventory_items where line = 9) like 'Noch nicht%', 'Grund fehlt';
+  assert (select note from inventory_scans where client_id = 'c1') = 'war ein Golf', 'Notiz fehlt';
+  assert (select scanned_by from inventory_scans where client_id = 'c1') = '00000000-0000-0000-0000-0000000000b1', 'Scanner fehlt';
+end $$;
+do $$ begin
+  update inventory_scans set raw = 'manipuliert' where client_id = 'c1';
+  raise exception 'Scan durfte geändert werden';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform inventory_create('X', '2026-12-30', 'x', '[]'::jsonb);
+  raise exception 'Buchhaltung durfte Inventur anlegen';
+exception when raise_exception then
+  if sqlerrm like 'Buchhaltung%' then raise; end if;
+end $$;
+
+-- Verkäufer sehen nichts und dürfen nichts
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false) is not null as login \gset
+do $$ begin
+  assert (select count(*) from inventory_items) = 0, 'Verkäufer sieht Inventur';
+  assert (select count(*) from inventories) = 0, 'Verkäufer sieht Inventur';
+  assert (select count(*) from inventory_scans) = 0, 'Verkäufer sieht Scans';
+  assert (select count(*) from inventory_finds) = 0, 'Verkäufer sieht Fotos';
+end $$;
+do $$ begin
+  perform inventory_set(1, 'vorhanden', null, null, null, now());
+  raise exception 'Verkäufer durfte abhaken';
+exception when raise_exception then
+  if sqlerrm like 'Verkäufer%' then raise; end if;
+end $$;
+
+-- Abgeschlossen: nichts mehr ändern
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false) is not null as login \gset
+update inventories set status = 'abgeschlossen', closed_at = now() where id = :inv_id;
+do $$ begin
+  perform inventory_set((select id from inventory_items where line = 3), 'vorhanden', null, null, null, now());
+  raise exception 'abgeschlossene Inventur geändert';
+exception when raise_exception then
+  if sqlerrm like 'abgeschlossene%' then raise; end if;
+end $$;
+reset role;
+
 select 'ALLE SQL-TESTS OK' as result;
 

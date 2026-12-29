@@ -584,3 +584,19 @@
 }
 #root [data-ui~='ck-panel'] { box-shadow: 0 40px 120px -20px rgba(0,0,0,0.95), 0 0 0 1px rgba(227,6,20,0.25); animation: wl-rise .45s cubic-bezier(.2,.8,.2,1) both; }
 #root [data-ui~='bt-panel'] { box-shadow: 0 30px 80px -40px rgba(0,0,0,0.8); animation: wl-rise 1s .2s cubic-bezier(.2,.8,.2,1) both; }
+
+/* ---------- Inventur (Leitstand-Look wie Prozessboard) ---------- */
+@keyframes inv-pop { 0% { opacity: 0; transform: translateY(10px) scale(0.96); } 60% { transform: translateY(0) scale(1.015); } 100% { opacity: 1; transform: none; } }
+@keyframes inv-laser { 0%, 100% { top: 14%; } 50% { top: 84%; } }
+@keyframes inv-corner { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+#root [data-ui='inv-result'] { animation: inv-pop 0.45s var(--ease) backwards; }
+#root [data-ui='inv-card'], #root [data-ui='inv-item'] { animation: rise 0.5s var(--ease) backwards; box-shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.95); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+#root [data-ui='inv-tab'], #root [data-ui='inv-tab-on'], #root [data-ui='inv-act'], #root [data-ui='inv-act-strong'], #root [data-ui='inv-photo-btn'], #root [data-ui='inv-cam-off'] {
+  cursor: pointer; transition: transform 0.15s var(--ease), box-shadow 0.25s var(--ease), background-color 0.2s;
+}
+#root [data-ui='inv-tab-on'] { box-shadow: 0 10px 26px -12px rgba(227, 6, 20, 0.9); }
+#root [data-ui='inv-act-strong'] { box-shadow: 0 10px 22px -14px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+#root [data-ui='inv-tab']:active, #root [data-ui='inv-tab-on']:active, #root [data-ui='inv-act']:active, #root [data-ui='inv-act-strong']:active, #root [data-ui='inv-photo-btn']:active { transform: scale(0.97); }
+@media (hover: hover) { #root [data-ui='inv-act']:hover, #root [data-ui='inv-tab']:hover { background-color: rgba(255, 255, 255, 0.1) !important; } }
+#root [data-ui='inv-laser'] { position: absolute; animation: inv-laser 2.4s ease-in-out infinite; box-shadow: 0 0 14px 2px rgba(255, 69, 82, 0.8); }
+#root [data-ui='inv-corner'] { animation: inv-corner 2s ease-in-out infinite; }

@@ -8,7 +8,7 @@ import { supabase } from './supabase';
 export type Profile = {
   id: string;
   full_name: string;
-  role: 'seller' | 'admin' | 'dispo' | 'reception' | 'prep' | 'buyer';
+  role: 'seller' | 'admin' | 'dispo' | 'reception' | 'prep' | 'buyer' | 'accounting';
   status: 'pending' | 'active' | 'inactive';
   /** Teamleiter (bleibt Verkäufer, sieht zusätzlich die Teamleiter-Ansicht mit allen Terminen) */
   team_lead?: boolean;

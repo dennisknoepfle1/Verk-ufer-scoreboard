@@ -1,10 +1,10 @@
 /** Gemeinsamer Kalender: reine Regeln ohne App-Abhängigkeiten (testbar). */
 
-export type Role = 'seller' | 'admin' | 'dispo' | 'reception' | 'prep' | 'buyer';
+export type Role = 'seller' | 'admin' | 'dispo' | 'reception' | 'prep' | 'buyer' | 'accounting';
 export type Kind = 'verkauf' | 'auslieferung' | 'ankauf';
 export type Outcome = 'abgeschlossen' | 'nicht_abgeschlossen' | 'nicht_erschienen';
 
-export const ROLE_LABEL: Record<Role, string> = { seller: 'Verkäufer', admin: 'Admin', dispo: 'Dispo', reception: 'Empfang', prep: 'Bereitstellung', buyer: 'Einkäufer' };
+export const ROLE_LABEL: Record<Role, string> = { seller: 'Verkäufer', admin: 'Admin', dispo: 'Dispo', reception: 'Empfang', prep: 'Bereitstellung', buyer: 'Einkäufer', accounting: 'Buchhaltung' };
 export const KIND_LABEL: Record<Kind, string> = { verkauf: 'Verkaufstermin', auslieferung: 'Auslieferung', ankauf: 'Ankaufstermin' };
 export const KIND_ICON: Record<Kind, string> = { verkauf: '🤝', auslieferung: '🚚', ankauf: '🔑' };
 export const OUTCOMES: { key: Outcome; label: string }[] = [
