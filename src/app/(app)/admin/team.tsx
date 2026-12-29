@@ -103,6 +103,7 @@ export default function Team() {
               <Button small variant="ghost" title="Als Empfang" onPress={() => setStatus(p.id, 'active', 'reception')} />
               <Button small variant="ghost" title="Als Einkäufer" onPress={() => setStatus(p.id, 'active', 'buyer')} />
               <Button small variant="ghost" title="Als Bereitstellung" onPress={() => setStatus(p.id, 'active', 'prep')} />
+              <Button small variant="ghost" title="Als Buchhaltung (Inventur)" onPress={() => setStatus(p.id, 'active', 'accounting')} />
               <Button small variant="ghost" title="Ablehnen" onPress={() => setStatus(p.id, 'inactive')} />
             </View>
           ))}
