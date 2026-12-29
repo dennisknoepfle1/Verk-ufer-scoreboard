@@ -209,6 +209,44 @@ grant update (note) on public.inventory_scans to authenticated;
 grant select, insert, update, delete on public.inventories, public.inventory_items to authenticated;
 grant select, insert on public.inventory_scans to authenticated;
 grant update (note) on public.inventory_scans to authenticated;
+-- Unbekannte Autos auf dem Hof (kein QR-Code, kein Schild): Foto + Notiz, später per Schlüssel zuordnen (Dennis 29.12.).
+create table public.inventory_finds (
+  id bigint generated always as identity primary key,
+  inventory_id bigint not null references public.inventories (id) on delete cascade,
+  client_id text unique,
+  photo_path text,
+  note text,
+  status text not null default 'offen' check (status in ('offen', 'zugeordnet', 'nicht_relevant')),
+  item_id bigint references public.inventory_items (id) on delete set null,
+  resolution text,
+  created_at timestamptz not null default now(),
+  created_by uuid references public.profiles (id) default auth.uid(),
+  created_by_name text,
+  resolved_at timestamptz,
+  resolved_by_name text
+);
+create index inventory_finds_inv on public.inventory_finds (inventory_id, created_at desc);
+alter table public.inventory_finds enable row level security;
+create policy "Funde lesen" on public.inventory_finds for select using (public.is_inventory_user());
+create policy "Funde anlegen" on public.inventory_finds for insert with check (public.is_inventory_user() and created_by = auth.uid());
+create policy "Funde klären" on public.inventory_finds for update using (public.is_inventory_user()) with check (public.is_inventory_user());
+grant select, insert on public.inventory_finds to authenticated;
+revoke update, delete, truncate on public.inventory_finds from authenticated;
+grant update (note, status, item_id, resolution, resolved_at, resolved_by_name) on public.inventory_finds to authenticated;
+revoke all on public.inventory_finds from anon;
+
+do $$ begin
+  if to_regclass('storage.buckets') is not null then
+    insert into storage.buckets (id, name, public, file_size_limit)
+    values ('inventur', 'inventur', false, 15728640)
+    on conflict (id) do nothing;
+    execute $p$create policy "Inventur-Fotos hochladen" on storage.objects for insert to authenticated
+      with check (bucket_id = 'inventur' and public.is_inventory_user())$p$;
+    execute $p$create policy "Inventur-Fotos lesen" on storage.objects for select to authenticated
+      using (bucket_id = 'inventur' and public.is_inventory_user())$p$;
+  end if;
+end $$;
+
 revoke update, delete, truncate on public.inventory_scans from authenticated;
 grant update (note) on public.inventory_scans to authenticated;
 revoke all on public.inventories, public.inventory_items, public.inventory_scans from anon;

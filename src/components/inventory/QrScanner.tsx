@@ -2,7 +2,7 @@ import jsQR from 'jsqr';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors } from '@/components/ui';
+import { ui } from '@/components/ui';
 
 type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 
@@ -130,7 +130,17 @@ export function QrScanner({ onCode, paused }: { onCode: (text: string) => void; 
   return (
     <View style={styles.wrap}>
       <View ref={host} style={StyleSheet.absoluteFill} />
-      <View pointerEvents="none" style={styles.frame} />
+      <View pointerEvents="none" style={styles.shade} />
+      <View pointerEvents="none" style={styles.frame}>
+        <View style={[styles.corner, styles.tl]} {...ui('inv-corner')} />
+        <View style={[styles.corner, styles.tr]} {...ui('inv-corner')} />
+        <View style={[styles.corner, styles.bl]} {...ui('inv-corner')} />
+        <View style={[styles.corner, styles.br]} {...ui('inv-corner')} />
+        {!paused && !error && <View style={styles.laser} {...ui('inv-laser')} />}
+      </View>
+      <View pointerEvents="none" style={styles.label}>
+        <Text style={styles.labelText}>● SCANNER AKTIV</Text>
+      </View>
       {error && (
         <View style={styles.err}>
           <Text style={styles.errText}>{error}</Text>
@@ -150,12 +160,22 @@ export function QrScanner({ onCode, paused }: { onCode: (text: string) => void; 
   );
 }
 
+const C = 26;
 const styles = StyleSheet.create({
-  wrap: { width: '100%', aspectRatio: 16 / 10, maxHeight: 280, backgroundColor: '#000', borderRadius: 16, overflow: 'hidden' },
-  frame: { position: 'absolute', top: '18%', left: '25%', right: '25%', bottom: '18%', borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)', borderRadius: 14 },
-  err: { position: 'absolute', left: 0, right: 0, bottom: 0, top: 0, alignItems: 'center', justifyContent: 'center', padding: 18, backgroundColor: 'rgba(0,0,0,0.75)' },
+  wrap: { width: '100%', aspectRatio: 16 / 10, maxHeight: 300, backgroundColor: '#000', borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  shade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.18)' },
+  frame: { position: 'absolute', top: '14%', bottom: '14%', left: '50%', marginLeft: -110, width: 220 },
+  corner: { position: 'absolute', width: C, height: C, borderColor: '#ff4552' },
+  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 14 },
+  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 14 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 14 },
+  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 14 },
+  laser: { left: 10, right: 10, height: 2, backgroundColor: '#ff4552', top: '50%' },
+  label: { position: 'absolute', left: 12, bottom: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  labelText: { color: '#5cc98f', fontWeight: '800', fontSize: 11, letterSpacing: 1.2 },
+  err: { position: 'absolute', left: 0, right: 0, bottom: 0, top: 0, alignItems: 'center', justifyContent: 'center', padding: 18, backgroundColor: 'rgba(0,0,0,0.8)' },
   errText: { color: '#fff', fontWeight: '700', textAlign: 'center' },
   pause: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   pauseText: { color: '#fff', fontWeight: '800', fontSize: 18 },
-  torch: { position: 'absolute', right: 10, top: 10, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center', borderColor: colors.line, borderWidth: 1 },
+  torch: { position: 'absolute', right: 10, top: 10, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', borderColor: 'rgba(255,255,255,0.25)', borderWidth: 1 },
 });

@@ -61,6 +61,23 @@ export type Scan = {
   scanned_by_name: string | null;
 };
 
+export type Find = {
+  id: number;
+  inventory_id: number;
+  client_id: string | null;
+  photo_path: string | null;
+  note: string | null;
+  status: 'offen' | 'zugeordnet' | 'nicht_relevant';
+  item_id: number | null;
+  resolution: string | null;
+  created_at: string;
+  created_by_name: string | null;
+  resolved_at: string | null;
+  resolved_by_name: string | null;
+  /** nur lokal: Foto als data-URL, solange es noch nicht hochgeladen ist */
+  local_photo?: string;
+};
+
 export type AsanaCar = {
   task_gid: string;
   name: string;

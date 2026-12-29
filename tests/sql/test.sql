@@ -1159,8 +1159,9 @@ reset role;
 
 -- ===== Inventur (29.12.2026) =====
 select set_config('request.jwt.claim.sub', '', false) is not null as logout \gset
-revoke update, delete on public.inventory_scans from authenticated;
+revoke update, delete on public.inventory_scans, public.inventory_finds from authenticated;
 grant update (note) on public.inventory_scans to authenticated;
+grant update (note, status, item_id, resolution, resolved_at, resolved_by_name) on public.inventory_finds to authenticated;
 insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000b1', 'j@x', '{"full_name":"Jasmin"}');
 update profiles set role = 'accounting', status = 'active' where id = '00000000-0000-0000-0000-0000000000b1';
 insert into asana_deliveries (task_gid, name, section, stage, completed, deal_type, created_at) values
@@ -1192,6 +1193,11 @@ select inventory_set((select id from inventory_items where line = 177), 'fehlt',
 select inventory_set((select id from inventory_items where line = 9), 'fehlt', 'Noch nicht angeliefert (Transport/Logistik)', 'Auto1 Transport', null, now());
 insert into inventory_scans (inventory_id, client_id, raw, key_nr, result) values (:inv_id, 'c1', E'VW Golf 8\n#251\nAuto1\n27.11.2026\nE\n2', '251', 'bestand');
 update inventory_scans set note = 'war ein Golf' where client_id = 'c1';
+insert into inventory_finds (inventory_id, client_id, note, created_by_name) values (:inv_id, 'f1', 'schwarzer A6', 'Jasmin');
+update inventory_finds set status = 'zugeordnet', item_id = (select id from inventory_items where line = 177), resolution = '#251 VW Golf 8' where client_id = 'f1';
+do $$ begin
+  assert (select status from inventory_finds where client_id = 'f1') = 'zugeordnet', 'Fund nicht zugeordnet';
+end $$;
 do $$ begin
   assert (select status from inventory_items where line = 177) = 'vorhanden', 'älterer Offline-Stand hat neueren überschrieben';
   assert (select checked_by_name from inventory_items where line = 177) = 'Jasmin', 'Name fehlt';
@@ -1216,6 +1222,7 @@ do $$ begin
   assert (select count(*) from inventory_items) = 0, 'Verkäufer sieht Inventur';
   assert (select count(*) from inventories) = 0, 'Verkäufer sieht Inventur';
   assert (select count(*) from inventory_scans) = 0, 'Verkäufer sieht Scans';
+  assert (select count(*) from inventory_finds) = 0, 'Verkäufer sieht Fotos';
 end $$;
 do $$ begin
   perform inventory_set(1, 'vorhanden', null, null, null, now());

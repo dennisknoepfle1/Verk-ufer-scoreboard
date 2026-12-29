@@ -7,7 +7,7 @@
 import { finOf, stockNumberOf } from '@/lib/mobile-match';
 import { supabase } from '@/lib/supabase';
 
-import type { AsanaCar, ImportRow, Inventory, Item, ItemStatus, Scan } from './inventory-logic.ts';
+import type { AsanaCar, Find, ImportRow, Inventory, Item, ItemStatus, Scan } from './inventory-logic.ts';
 
 export * from './inventory-logic.ts';
 
@@ -20,16 +20,19 @@ export async function fetchInventories(): Promise<Inventory[]> {
 }
 
 export async function fetchInventoryData(id: number) {
-  const [items, scans] = await Promise.all([
+  const [items, scans, finds] = await Promise.all([
     supabase.from('inventory_items').select('*').eq('inventory_id', id).order('line').limit(2000),
     supabase.from('inventory_scans').select('id, raw, key_nr, result, item_id, detail, note, client_id, scanned_at, scanned_by_name')
       .eq('inventory_id', id).order('scanned_at', { ascending: false }).limit(1000),
+    supabase.from('inventory_finds').select('*').eq('inventory_id', id).order('created_at', { ascending: false }),
   ]);
   if (items.error) throw items.error;
   if (scans.error) throw scans.error;
+  if (finds.error) throw finds.error;
   return {
     items: (items.data ?? []).map((r) => ({ ...r, price: num(r.price), transport: num(r.transport), handling: num(r.handling) })) as Item[],
     scans: (scans.data ?? []) as Scan[],
+    finds: (finds.data ?? []) as Find[],
   };
 }
 
@@ -55,23 +58,35 @@ export async function fetchAsanaCars(): Promise<AsanaCar[]> {
 type Op =
   | { t: 'set'; id: string; item: number; status: ItemStatus; reason: string | null; location: string | null; note: string | null; at: string }
   | { t: 'scan'; id: string; inventory: number; raw: string; key: string | null; result: string; item: number | null; detail: string | null; at: string; name: string | null }
-  | { t: 'note'; id: string; scan: string; note: string };
+  | { t: 'note'; id: string; scan: string; note: string }
+  | { t: 'find'; id: string; inventory: number; photo: string | null; note: string; at: string; name: string | null };
 
 const QKEY = 'inventory-queue-v1';
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
+// Warteschlange im Gerät (localStorage). Falls der Speicher einmal voll ist, bleibt sie zusätzlich im Arbeitsspeicher,
+// damit bis zum Senden nichts verloren geht; storageFull meldet das der Oberfläche.
+let mem: Op[] | null = null;
+export let storageFull = false;
+
 function readQueue(): Op[] {
+  if (mem) return mem;
   try {
     return JSON.parse(globalThis.localStorage?.getItem(QKEY) ?? '[]') as Op[];
   } catch {
     return [];
   }
 }
-function writeQueue(q: Op[]) {
+function writeQueue(q: Op[]): boolean {
   try {
     globalThis.localStorage?.setItem(QKEY, JSON.stringify(q));
+    mem = null;
+    storageFull = false;
+    return true;
   } catch {
-    /* ohne Speicher: nur online */
+    mem = q;
+    storageFull = true;
+    return false;
   }
 }
 export const queueLength = () => readQueue().length;
@@ -105,6 +120,20 @@ async function send(op: Op): Promise<'ok' | 'drop' | 'retry'> {
       });
       if (!error) return 'ok';
       return /abgeschlossen|Kein Zugriff|Unbekannt/i.test(error.message) ? 'drop' : 'retry';
+    }
+    if (op.t === 'find') {
+      let path: string | null = null;
+      if (op.photo) {
+        path = `${op.inventory}/${op.id}.jpg`;
+        const blob = await (await fetch(op.photo)).blob();
+        const up = await supabase.storage.from('inventur').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+        if (up.error) return /row-level|not authorized|403/i.test(up.error.message) ? 'drop' : 'retry';
+      }
+      const { error } = await supabase.from('inventory_finds').insert({
+        inventory_id: op.inventory, client_id: op.id, photo_path: path, note: op.note || null, created_at: op.at, created_by_name: op.name,
+      });
+      if (!error || error.code === '23505') return 'ok';
+      return error.code === '42501' ? 'drop' : 'retry';
     }
     if (op.t === 'note') {
       const { error } = await supabase.from('inventory_scans').update({ note: op.note }).eq('client_id', op.scan);
@@ -144,6 +173,65 @@ export function queueScanNote(scan: string, note: string) {
   q.push({ t: 'note', id: uid(), scan, note });
   writeQueue(q);
   return flushQueue();
+}
+
+/** Unbekanntes Auto (Foto + Notiz) sofort im Handy sichern, dann hochladen. */
+export function queueFind(inventory: number, photo: string | null, note: string, name: string | null) {
+  const q = readQueue();
+  const id = uid();
+  q.push({ t: 'find', id, inventory, photo, note, at: new Date().toISOString(), name });
+  writeQueue(q);
+  void flushQueue();
+  return id;
+}
+
+export function pendingFinds(inventory: number): Find[] {
+  return readQueue()
+    .filter((o): o is Extract<Op, { t: 'find' }> => o.t === 'find' && o.inventory === inventory)
+    .map((o) => ({
+      id: -1, inventory_id: inventory, client_id: o.id, photo_path: null, note: o.note, status: 'offen' as const, item_id: null, resolution: null,
+      created_at: o.at, created_by_name: o.name, resolved_at: null, resolved_by_name: null, local_photo: o.photo ?? undefined,
+    }));
+}
+
+export async function resolveFind(id: number, status: Find['status'], itemId: number | null, resolution: string | null, name: string | null) {
+  const { error } = await supabase
+    .from('inventory_finds')
+    .update(status === 'offen'
+      ? { status, item_id: null, resolution: null, resolved_at: null, resolved_by_name: null }
+      : { status, item_id: itemId, resolution, resolved_at: new Date().toISOString(), resolved_by_name: name })
+    .eq('id', id);
+  return error?.message ?? null;
+}
+
+export async function photoUrls(paths: string[]): Promise<Record<string, string>> {
+  if (!paths.length) return {};
+  const { data } = await supabase.storage.from('inventur').createSignedUrls(paths, 60 * 60 * 6);
+  const out: Record<string, string> = {};
+  for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl;
+  return out;
+}
+
+/** Foto verkleinern (max. 1280 px, JPEG), damit es auch offline im Handy Platz hat. */
+export function compressPhoto(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.66));
+    };
+    img.onerror = (e) => {
+      URL.revokeObjectURL(url);
+      reject(e);
+    };
+    img.src = url;
+  });
 }
 
 /** Noch nicht gesendete Scans (für die Anzeige im Protokoll). */

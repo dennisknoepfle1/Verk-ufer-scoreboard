@@ -3,7 +3,7 @@
 // mit Grund und Standort, nicht geprüfte, vollständige Liste, Fahrzeuge auf dem Hof außerhalb der Liste, Scan-Protokoll,
 // Unterschriften.
 
-import { itemValue, SECTION_SHORT, summary, type Inventory, type Item, type Scan } from '@/lib/inventory';
+import { itemValue, SECTION_SHORT, summary, type Find, type Inventory, type Item, type Scan } from '@/lib/inventory';
 
 const esc = (v: unknown) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
@@ -23,7 +23,7 @@ export const SCAN_LABEL: Record<string, string> = {
   manuell: 'Von Hand gesucht',
 };
 
-export function reportHtml(inv: Inventory, items: Item[], scans: Scan[], createdBy: string): string {
+export function reportHtml(inv: Inventory, items: Item[], scans: Scan[], createdBy: string, finds: Find[] = [], urls: Record<string, string> = {}): string {
   const s = summary(items);
   const fehlt = items.filter((i) => i.status === 'fehlt');
   const offen = items.filter((i) => i.status === 'offen');
@@ -111,12 +111,21 @@ ${outside.length ? `<table><thead><tr><th>Zeit</th><th>Gescannt/gesucht</th><th>
     .map((x) => `<tr><td>${dt(x.scanned_at)}</td><td class="mono">${esc(x.raw)}</td><td>${esc(SCAN_LABEL[x.result] ?? x.result)}</td><td>${esc(x.detail ?? '–')}</td><td>${esc(x.note ?? '')}</td><td>${esc(x.scanned_by_name ?? '')}</td></tr>`)
     .join('')}</tbody></table>` : '<p>Keine.</p>'}
 
-<h2>5. Vollständige Bestandsliste mit Ergebnis (${items.length})</h2>
+<h2>5. Fotografierte Fahrzeuge ohne Kennzeichnung (${finds.length})</h2>
+${finds.length ? `<table><thead><tr><th>Foto</th><th>Zeit</th><th>Notiz</th><th>Ergebnis</th><th>Geklärt</th></tr></thead><tbody>${finds
+    .map((f) => {
+      const src = f.local_photo ?? (f.photo_path ? urls[f.photo_path] : '');
+      const res = f.status === 'zugeordnet' ? `zugeordnet: ${esc(f.resolution ?? '')}` : f.status === 'nicht_relevant' ? `nicht relevant: ${esc(f.resolution ?? '')}` : '<span class="bad">offen, nicht zugeordnet</span>';
+      return `<tr><td>${src ? `<img src="${esc(src)}" style="width:110px;height:80px;object-fit:cover">` : '–'}</td><td>${dt(f.created_at)}<br>${esc(f.created_by_name ?? '')}</td><td>${esc(f.note ?? '')}</td><td>${res}</td><td>${f.resolved_at ? `${dt(f.resolved_at)}<br>${esc(f.resolved_by_name ?? '')}` : '–'}</td></tr>`;
+    })
+    .join('')}</tbody></table>` : '<p>Keine.</p>'}
+
+<h2>6. Vollständige Bestandsliste mit Ergebnis (${items.length})</h2>
 <table>${head(true)}<tbody>${items.map((i) => row(i, true)).join('')}
 <tr class="sum"><td colspan="5">Summe</td><td class="r">${eur(s.sumAll)}</td><td class="r">${eur(items.reduce((a, i) => a + (i.transport ?? 0) + (i.handling ?? 0), 0))}</td><td colspan="3">${s.da} vorhanden · ${s.fehlt} nicht vorhanden · ${s.offen} nicht geprüft</td></tr>
 </tbody></table>
 
-<h2>6. Scan-Protokoll (${scans.length} Scans/Suchen)</h2>
+<h2>7. Scan-Protokoll (${scans.length} Scans/Suchen)</h2>
 <table><thead><tr><th>Zeit</th><th>Code / Eingabe</th><th>Ergebnis</th><th>Fahrzeug</th><th>Notiz</th><th>Von</th></tr></thead><tbody>
 ${[...scans].sort((a, b) => a.scanned_at.localeCompare(b.scanned_at)).map((x) => `<tr><td>${dt(x.scanned_at)}</td><td class="mono">${esc(x.raw)}</td><td>${esc(SCAN_LABEL[x.result] ?? x.result)}</td><td>${esc(x.detail ?? '')}</td><td>${esc(x.note ?? '')}</td><td>${esc(x.scanned_by_name ?? '')}</td></tr>`).join('')}
 </tbody></table>
