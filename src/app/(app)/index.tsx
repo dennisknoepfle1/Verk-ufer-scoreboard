@@ -170,6 +170,7 @@ export default function Scoreboard() {
       {saved && pending.length === 0 ? <Notice tone="good">Gespeichert{Number(saved) ? `: +${eur(Number(saved))} Provision` : ''}.</Notice> : null}
       {pendingBox}
 
+      {profile?.team_lead && <Button title="👔 Teamleiter-Ansicht: Termine im Team" onPress={() => router.push('/teamleiter')} />}
       {profile && <CalendarTeaser userId={profile.id} />}
 
       <View style={styles.gap} {...ui('panel-dark')}>

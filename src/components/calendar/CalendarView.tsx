@@ -127,6 +127,7 @@ export function CalendarView() {
         {(role === 'admin' || role === 'dispo') && <QuickLink icon="🧑‍🔧" label="Bereitstellung" onPress={() => router.push('/bereitstellen')} />}
         {(role === 'admin' || role === 'dispo') && <QuickLink icon="🔗" label="Buchungslinks" onPress={() => router.push('/kalender/links')} />}
         {role === 'admin' && <QuickLink icon="📊" label="Termin-Quote" onPress={() => router.push('/admin/termine')} />}
+        {(role === 'admin' || profile?.team_lead) && <QuickLink icon="👔" label="Teamleiter-Ansicht" onPress={() => router.push('/teamleiter')} />}
       </View>
 
       <SearchBox value={query} onChange={setQuery} />
