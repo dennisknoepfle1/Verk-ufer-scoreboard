@@ -4,6 +4,7 @@ import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 're
 
 import { Avatar } from '@/components/calendar/AppointmentRow';
 import { useAutoUpdate } from '@/lib/auto-update';
+import { useKiosk } from '@/lib/kiosk';
 import { berlin, celebrateDelivery, fetchWelcome, soldToday, specialGreeting, type Welcome, type WelcomeItem } from '@/lib/welcome';
 
 const logo = require('../../assets/brand/logo.png');
@@ -66,42 +67,6 @@ function useToken(): string | null {
 }
 
 /**
- * Kiosk-Hilfen fürs Terminal: eigenes App-Manifest (Vollbild, Start auf /willkommen) für „Zum Startbildschirm hinzufügen“,
- * ein Tipp irgendwo schaltet auf Vollbild, und der Bildschirm bleibt an (Wake Lock), solange die Seite offen ist.
- */
-function useKiosk() {
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-    const old = link?.getAttribute('href');
-    link?.setAttribute('href', '/willkommen.webmanifest');
-
-    let lock: { release: () => Promise<void> } | null = null;
-    const wake = async () => {
-      try {
-        const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
-        if (document.visibilityState === 'visible' && nav.wakeLock) lock = await nav.wakeLock.request('screen');
-      } catch {
-        // Nicht unterstützt oder abgelehnt: dann regelt das Gerät das Abschalten.
-      }
-    };
-    const full = () => {
-      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => undefined);
-      wake();
-    };
-    wake();
-    document.addEventListener('visibilitychange', wake);
-    document.addEventListener('pointerdown', full);
-    return () => {
-      if (old) link?.setAttribute('href', old);
-      document.removeEventListener('visibilitychange', wake);
-      document.removeEventListener('pointerdown', full);
-      lock?.release().catch(() => undefined);
-    };
-  }, []);
-}
-
-/**
  * Willkommensbildschirm für das Terminal in der Empfangshalle (Android, Hochformat).
  * Nur Anzeige (Dennis 05.12.): Begrüßung, „Als Nächstes“, Fahrzeugübergaben und Termine des Tages, Laufband.
  * „Kunde ist da“ meldet weiter der Empfang. Effekte (Licht, Glas, Bewegung) kommen aus design.css (data-ui="wl-…").
@@ -118,7 +83,7 @@ export default function Willkommen() {
   const [data, setData] = useState<Welcome | null>(null);
   const [failed, setFailed] = useState<'link' | 'netz' | null>(null);
   useAutoUpdate();
-  useKiosk();
+  useKiosk('/willkommen.webmanifest');
 
   const load = useCallback(async () => {
     if (!token) return setFailed('link');
