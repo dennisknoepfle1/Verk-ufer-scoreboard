@@ -10,6 +10,7 @@ const NAV = [
   { href: '/admin/kalender', label: 'Kalender' },
   { href: '/admin/termine', label: 'Termin-Quote' },
   { href: '/teamleiter', label: '👔 Teamleiter' },
+  { href: '/inventur', label: '📋 Inventur' },
   { href: '/admin/prozesse', label: 'Prozessboard' },
   { href: '/admin/team', label: 'Team und Ziele' },
   { href: '/admin/statistik', label: 'Statistik' },
