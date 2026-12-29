@@ -22,10 +22,3 @@ if (!out.includes(title)) throw new Error('Titel nicht ersetzt');
 writeFileSync(`${dir}/termin.html`, out);
 console.log(`${dir}/termin.html geschrieben`);
 
-// Fernseher in der oberen Empfangshalle (/halle, Dennis 29.12.): Tab-Titel ohne „Verkäufer-Scoreboard“.
-const halle = html
-  .replace(/<title>[^<]*<\/title>/, '<title>Herzlich willkommen · Prusseit Group</title>')
-  .replace(/<meta name="theme-color" content="[^"]*" \/>/, '<meta name="theme-color" content="#0b0c0f" />');
-if (!halle.includes('Prusseit Group')) throw new Error('Titel /halle nicht ersetzt');
-writeFileSync(`${dir}/halle.html`, halle);
-console.log(`${dir}/halle.html geschrieben`);
