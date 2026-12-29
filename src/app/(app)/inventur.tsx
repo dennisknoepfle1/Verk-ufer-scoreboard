@@ -412,6 +412,7 @@ function ScanTab({ items, cars, closed, setStatus, logScan, addFind, openFinds, 
   const [camera, setCamera] = useState(true);
   const [result, setResult] = useState<{ raw: string; out: ScanOutcome; scanId: string | null; at: number; manual: boolean } | null>(null);
   const [q, setQ] = useState('');
+  const [toast, setToast] = useState<{ text: string; at: number } | null>(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const carsRef = useRef(cars);
@@ -441,6 +442,7 @@ function ScanTab({ items, cars, closed, setStatus, logScan, addFind, openFinds, 
       }
       const scanId = logScan(raw, res, item, detail);
       feedback(out.kind === 'bestand' && !manual);
+      setToast(null);
       setResult({ raw, out, scanId, at: Date.now(), manual });
       if (Platform.OS === 'web') window.scrollTo?.({ top: 0, behavior: 'smooth' });
     },
@@ -449,10 +451,46 @@ function ScanTab({ items, cars, closed, setStatus, logScan, addFind, openFinds, 
 
   const hits = useMemo(() => (q.trim().length >= 2 && !keyFromText(q) ? searchItems(items, q) : []), [q, items]);
 
+  // Fall gelöst (Ist da / Nicht da / Weiter): Karte schließen, kurze Bestätigung zeigen, nächster Scan (Dennis 29.12.).
+  const finish = useCallback((text: string | null) => {
+    setResult(null);
+    if (text) setToast({ text, at: Date.now() });
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast((x) => (x?.at === toast.at ? null : x)), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const resolve: SetStatus = useCallback(
+    (item, status, extra) => {
+      setStatus(item, status, extra);
+      if (status === 'offen') return;
+      const label = `${item.key_nr ? `#${item.key_nr} ` : ''}${item.model}`;
+      setTimeout(() => finish(status === 'vorhanden' ? `✓ ${label} ist da · gespeichert` : `✕ ${label} nicht da · gespeichert`), 350);
+    },
+    [setStatus, finish],
+  );
+  const resolveSearch: SetStatus = useCallback(
+    (item, status, extra) => {
+      setStatus(item, status, extra);
+      if (status === 'offen') return;
+      setQ('');
+      const label = `${item.key_nr ? `#${item.key_nr} ` : ''}${item.model}`;
+      setToast({ text: status === 'vorhanden' ? `✓ ${label} ist da · gespeichert` : `✕ ${label} nicht da · gespeichert`, at: Date.now() });
+    },
+    [setStatus],
+  );
+
   return (
     <View style={{ gap: 12 }}>
       {closed && <Notice tone="danger">Diese Inventur ist abgeschlossen. Scans werden nur noch protokolliert.</Notice>}
-      {result && <ResultCard key={result.at} result={result} closed={closed} items={items} setStatus={setStatus} logScan={logScan} />}
+      {result && <ResultCard key={result.at} result={result} closed={closed} items={items} setStatus={resolve} logScan={logScan} onDone={finish} />}
+      {!result && toast && (
+        <View style={styles.toast} {...ui('inv-pop')}>
+          <Text style={styles.toastText}>{toast.text}</Text>
+          <Text style={styles.toastSub}>Bereit für den nächsten Scan</Text>
+        </View>
+      )}
       {Platform.OS === 'web' && camera ? (
         <View style={{ gap: 8 }}>
           <QrScanner onCode={(t) => handle(t, false)} />
@@ -493,7 +531,7 @@ function ScanTab({ items, cars, closed, setStatus, logScan, addFind, openFinds, 
           <Act tone="red" grow title={`#${keyFromText(q)} prüfen →`} onPress={() => { handle(`#${keyFromText(q)}`, true); setQ(''); }} />
         )}
         {hits.map((h) => (
-          <ItemRow key={h.item.id} item={h.item} closed={closed} setStatus={setStatus} logScan={logScan} hint={h.by === 'fin' ? 'gefunden über FIN' : undefined} />
+          <ItemRow key={h.item.id} item={h.item} closed={closed} setStatus={resolveSearch} logScan={logScan} hint={h.by === 'fin' ? 'gefunden über FIN' : undefined} />
         ))}
         {q.trim().length >= 2 && !keyFromText(q) && hits.length === 0 && (
           <View style={[styles.inlineNote, { borderColor: 'rgba(255,69,82,0.4)' }]}>
@@ -511,18 +549,29 @@ function ResultCard({
   items,
   setStatus,
   logScan,
+  onDone,
 }: {
   result: { raw: string; out: ScanOutcome; scanId: string | null; manual: boolean };
   closed: boolean;
   items: Item[];
   setStatus: SetStatus;
   logScan: LogScan;
+  onDone: (text: string | null) => void;
 }) {
   const { out, raw, scanId } = result;
   const [note, setNote] = useState('');
   const [noteSaved, setNoteSaved] = useState(false);
+  const [touched, setTouched] = useState(false);
   const tyres = qrTyres(raw);
   const live = (i: Item) => items.find((x) => x.id === i.id) ?? i;
+  const auto = out.kind === 'bestand' && !result.manual && !closed;
+  const autoText = auto ? `✓ ${out.item.key_nr ? `#${out.item.key_nr} ` : ''}${out.item.model} ist da · gespeichert` : null;
+  // Automatisch abgehakt: Karte nach 4 s schließen, außer es wird gerade eine Notiz getippt.
+  useEffect(() => {
+    if (!auto || note || touched) return;
+    const t = setTimeout(() => onDone(autoText), 4000);
+    return () => clearTimeout(t);
+  }, [auto, note, touched, autoText, onDone]);
 
   let tone: 'good' | 'info' | 'warn' | 'bad' | 'grey' = 'info';
   let icon = '';
@@ -600,6 +649,8 @@ function ResultCard({
     <View
       style={[styles.result, { borderColor: c }, web && ({ backgroundImage: `linear-gradient(160deg, ${c}33, rgba(24,24,26,0.95) 55%)`, boxShadow: `0 0 0 1px ${c}55, 0 22px 50px -24px ${c}` } as object)]}
       {...ui('inv-result')}
+      onTouchStart={() => setTouched(true)}
+      {...(Platform.OS === 'web' ? ({ onMouseDown: () => setTouched(true) } as object) : {})}
     >
       <View style={styles.resHead}>
         <View style={[styles.resIcon, { backgroundColor: c }]} {...ui('pb-check')}>
@@ -631,6 +682,15 @@ function ResultCard({
           <Act title={noteSaved ? '✓ Gespeichert' : 'Speichern'} disabled={!note.trim() || noteSaved} onPress={() => { queueScanNote(scanId, note.trim()); setNoteSaved(true); }} />
         </View>
       )}
+      <Act
+        grow
+        tone={out.kind === 'bestand' && !result.manual ? 'good' : undefined}
+        title={out.kind === 'rueckfrage' ? 'Später klären · weiter scannen' : 'Weiter scannen →'}
+        onPress={() => {
+          if (scanId && note.trim() && !noteSaved) queueScanNote(scanId, note.trim());
+          onDone(autoText);
+        }}
+      />
     </View>
   );
 }
@@ -1272,6 +1332,9 @@ const styles = StyleSheet.create({
   resIconText: { color: '#111', fontSize: 24, fontWeight: '900' },
   resTitle: { fontSize: 22, fontWeight: '800' },
   resSub: { color: P.muted, fontWeight: '700', fontSize: 13 },
+  toast: { borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, borderWidth: 1, borderColor: 'rgba(48,209,88,0.5)', backgroundColor: 'rgba(48,209,88,0.12)', gap: 2 },
+  toastText: { color: '#fff', fontWeight: '900', fontSize: 17 },
+  toastSub: { color: P.muted, fontWeight: '700', fontSize: 13 },
   resText: { color: P.fg, fontWeight: '600', lineHeight: 20 },
   resKeyRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' },
   resKey: { fontSize: 38, fontWeight: '900', fontVariant: ['tabular-nums'] },
