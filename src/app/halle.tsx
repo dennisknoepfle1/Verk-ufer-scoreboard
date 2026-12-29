@@ -20,7 +20,6 @@ const BRANDS = [
   { src: require('../../assets/brand/gruppe/funwork.png'), w: 1050, h: 360, name: 'Prusseit Fun & Work' },
   { src: require('../../assets/brand/gruppe/versicherung.png'), w: 1600, h: 315, name: 'Prusseit Versicherungen' },
   { src: require('../../assets/brand/gruppe/akademie.png'), w: 1600, h: 340, name: 'Prusseit Akademie' },
-  { src: require('../../assets/brand/gruppe/masterclass.png'), w: 1348, h: 242, name: 'Automobilvertrieb Masterclass' },
 ];
 const SPOT_MS = 7_000;
 
@@ -69,7 +68,7 @@ export default function Halle() {
 
   const groupSize = fit(GROUP, 640 * u, 54 * u);
   const spotSize = fit(brand, 520 * u, 240 * u);
-  const tileW = (1920 - 2 * 80 - 5 * 22) * u / 6;
+  const tileW = ((1920 - 2 * 80 - (BRANDS.length - 1) * 22) * u) / BRANDS.length;
   const tileH = 128 * u;
 
   return (
