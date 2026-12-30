@@ -45,7 +45,7 @@ import {
   type Scan,
   type ScanOutcome,
 } from '@/lib/inventory';
-import { download, openReport, reportCsv, reportHtml, SCAN_LABEL } from '@/lib/inventory-report';
+import { download, openReport, reportCsv, reportHtml, SCAN_LABEL, scanReportHtml } from '@/lib/inventory-report';
 
 type Tab = 'scan' | 'liste' | 'fotos' | 'protokoll' | 'bericht';
 type ListFilter = 'offen' | 'fehlt' | 'vorhanden' | 'alle';
@@ -1170,7 +1170,7 @@ function ReportTab({
 
       <View style={styles.card} {...ui('inv-card')}>
         <Text style={styles.cardTitle}>Inventurprotokoll</Text>
-        <Text style={styles.help}>Öffnet das Protokoll; dort „Drucken / Als PDF sichern“. Mit Zusammenfassung, nicht vorgefundenen Fahrzeugen samt Grund und Standort, Fahrzeugen außerhalb der Liste, vollständiger Liste, Scan-Protokoll und Unterschriftsfeldern.</Text>
+        <Text style={styles.help}>Öffnet das Protokoll; dort „Drucken / Als PDF sichern“. Mit Zusammenfassung, nicht vorgefundenen Fahrzeugen samt Grund und Standort, nicht geprüften Fahrzeugen, vollständiger Liste und Unterschriftsfeldern.</Text>
         {Platform.OS === 'web' && (
           <>
             <Button
@@ -1180,6 +1180,7 @@ function ReportTab({
                 openReport(reportHtml(inv, items, scans, name, finds, urls));
               }}
             />
+            <Button variant="ghost" title="🧾 Scan-Protokoll (intern) öffnen" onPress={() => openReport(scanReportHtml(inv, scans, name))} />
             <Button variant="ghost" title="📊 Liste als Excel (CSV) herunterladen" onPress={() => download(`Inventur_${inv.stichtag}.csv`, reportCsv(items))} />
           </>
         )}
