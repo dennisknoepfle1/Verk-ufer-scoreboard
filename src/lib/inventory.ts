@@ -59,7 +59,7 @@ type Op =
   | { t: 'set'; id: string; item: number; status: ItemStatus; reason: string | null; location: string | null; note: string | null; at: string }
   | { t: 'scan'; id: string; inventory: number; raw: string; key: string | null; result: string; item: number | null; detail: string | null; at: string; name: string | null }
   | { t: 'note'; id: string; scan: string; note: string }
-  | { t: 'find'; id: string; inventory: number; photo: string | null; note: string; at: string; name: string | null };
+  | { t: 'find'; id: string; inventory: number; photo: string | null; path?: string | null; note: string; at: string; name: string | null };
 
 const QKEY = 'inventory-queue-v1';
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -122,12 +122,12 @@ async function send(op: Op): Promise<'ok' | 'drop' | 'retry'> {
       return /abgeschlossen|Kein Zugriff|Unbekannt/i.test(error.message) ? 'drop' : 'retry';
     }
     if (op.t === 'find') {
-      let path: string | null = null;
-      if (op.photo) {
+      let path: string | null = op.path ?? null;
+      if (op.photo && !path) {
         path = `${op.inventory}/${op.id}.jpg`;
         const blob = await (await fetch(op.photo)).blob();
-        const up = await supabase.storage.from('inventur').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
-        if (up.error) return /row-level|not authorized|403/i.test(up.error.message) ? 'drop' : 'retry';
+        const up = await supabase.storage.from('inventur').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+        if (up.error && !/exist|duplicate|409/i.test(up.error.message)) return 'retry';
       }
       const { error } = await supabase.from('inventory_finds').insert({
         inventory_id: op.inventory, client_id: op.id, photo_path: path, note: op.note || null, created_at: op.at, created_by_name: op.name,
@@ -182,6 +182,26 @@ export function queueFind(inventory: number, photo: string | null, note: string,
   q.push({ t: 'find', id, inventory, photo, note, at: new Date().toISOString(), name });
   writeQueue(q);
   void flushQueue();
+  return id;
+}
+
+/** Foto sofort hochladen (online), damit die Warteschlange im Handy klein bleibt; klappt das nicht, wartet das Foto im Handy. */
+export async function saveFind(inventory: number, photo: string, note: string, name: string | null) {
+  const id = uid();
+  const at = new Date().toISOString();
+  let path: string | null = null;
+  try {
+    const p = `${inventory}/${id}.jpg`;
+    const blob = await (await fetch(photo)).blob();
+    const up = await supabase.storage.from('inventur').upload(p, blob, { contentType: 'image/jpeg', upsert: false });
+    if (!up.error) path = p;
+  } catch {
+    /* offline: unten in die Warteschlange */
+  }
+  const q = readQueue();
+  q.push(path ? { t: 'find', id, inventory, photo: null, path, note, at, name } : { t: 'find', id, inventory, photo, note, at, name });
+  writeQueue(q);
+  await flushQueue();
   return id;
 }
 

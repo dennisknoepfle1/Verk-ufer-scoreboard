@@ -20,7 +20,7 @@ import {
   pendingFinds,
   pendingScans,
   photoUrls,
-  queueFind,
+  saveFind,
   resolveFind,
   compressPhoto,
   qrModel,
@@ -226,12 +226,14 @@ export default function Inventur() {
   const allScans = inv ? [...pendingScans(inv.id).filter((p) => !scans.some((x) => x.client_id === p.client_id)), ...scans] : scans;
   const allFinds = inv ? [...pendingFinds(inv.id).filter((p) => !finds.some((x) => x.client_id === p.client_id)), ...finds] : finds;
   const openFinds = allFinds.filter((f) => f.status === 'offen').length;
-  const addFind = (photo: string | null, note: string) => {
+  const addFind = async (photo: string, note: string) => {
     if (!inv) return;
-    queueFind(inv.id, photo, note, name);
+    const p = saveFind(inv.id, photo, note, name);
     setWaiting(queueLength());
     setFinds((cur) => [...cur]);
-    setTimeout(() => loadData(), 2500);
+    await p;
+    setWaiting(queueLength());
+    loadData();
   };
 
   const hero = (
@@ -408,7 +410,7 @@ type LogScan = (raw: string, result: string, item: Item | null, detail: string |
 const itemLabel = (i: Item) => `${i.key_nr ? `#${i.key_nr} · ` : ''}${i.model} · FIN …${i.fin}`;
 const carLabel = (c: AsanaCar) => `${c.name} (${SECTION_SHORT(c.section)}${c.completed ? ', erledigt' : ''}${c.deal_type ? `, ${c.deal_type}` : ''})`;
 
-function ScanTab({ items, cars, closed, setStatus, logScan, addFind, openFinds, goFinds }: { items: Item[]; cars: AsanaCar[]; closed: boolean; setStatus: SetStatus; logScan: LogScan; addFind: (photo: string | null, note: string) => void; openFinds: number; goFinds: () => void }) {
+function ScanTab({ items, cars, closed, setStatus, logScan, addFind, openFinds, goFinds }: { items: Item[]; cars: AsanaCar[]; closed: boolean; setStatus: SetStatus; logScan: LogScan; addFind: (photo: string, note: string) => Promise<void>; openFinds: number; goFinds: () => void }) {
   const [camera, setCamera] = useState(true);
   const [result, setResult] = useState<{ raw: string; out: ScanOutcome; scanId: string | null; at: number; manual: boolean } | null>(null);
   const [q, setQ] = useState('');
@@ -795,11 +797,41 @@ function ItemRow({ item, closed, setStatus, logScan, bare, hint }: { item: Item;
 
 // ---------------- Unbekannte Autos fotografieren ----------------
 
-function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string | null, note: string) => void; openFinds: number; goFinds: () => void }) {
+function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string, note: string) => Promise<void>; openFinds: number; goFinds: () => void }) {
   const [photo, setPhoto] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
+
+  // Mehrere Fotos aus der Galerie (z. B. mit der normalen Kamera-App gemacht) auf einmal hochladen.
+  function gallery() {
+    if (Platform.OS !== 'web') return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+    input.onchange = async () => {
+      const files = Array.from(input.files ?? []);
+      if (!files.length) return;
+      setErr(null);
+      setSaved(false);
+      let failed = 0;
+      setBulk({ done: 0, total: files.length });
+      for (let i = 0; i < files.length; i++) {
+        try {
+          await addFind(await compressPhoto(files[i]), '');
+        } catch {
+          failed++;
+        }
+        setBulk({ done: i + 1, total: files.length });
+      }
+      setBulk(null);
+      setSaved(true);
+      if (failed) setErr(`${failed} Foto(s) konnten nicht gelesen werden.`);
+    };
+    input.click();
+  }
 
   function shoot() {
     if (Platform.OS !== 'web') return;
@@ -839,7 +871,15 @@ function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string
           <Text style={{ fontSize: 30 }}>📸</Text>
           <Text style={styles.photoBtnText}>Foto vom Auto machen</Text>
         </Pressable>
-      ) : (
+      ) : null}
+      {!photo && (
+        <Act
+          title={bulk ? `⏳ Lade hoch … ${bulk.done} von ${bulk.total}` : '🖼️ Fotos aus der Galerie hochladen (mehrere)'}
+          disabled={!!bulk}
+          onPress={gallery}
+        />
+      )}
+      {photo && (
         <View style={{ gap: 10 }}>
           <Image source={{ uri: photo }} style={styles.preview} resizeMode="cover" />
           <TextInput value={note} onChangeText={setNote} placeholder="Notiz: Farbe, Platz, Kennzeichen, z. B. „schwarzer A6, Reihe 3“" placeholderTextColor={P.muted} style={styles.search} />
@@ -849,7 +889,7 @@ function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string
               grow
               title="Speichern"
               onPress={() => {
-                addFind(photo, note.trim());
+                void addFind(photo, note.trim());
                 setPhoto(null);
                 setNote('');
                 setSaved(true);
