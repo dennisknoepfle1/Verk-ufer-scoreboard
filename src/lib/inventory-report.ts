@@ -1,6 +1,6 @@
 // Inventurprotokoll (Fahrzeuge) als druckfertige Seite: im Browser „Drucken > Als PDF sichern“.
 // Aufbau für Steuerberater/Buchhaltung: Kopf mit Stichtag und Aufnahme, Zusammenfassung, nicht vorgefundene Fahrzeuge
-// mit Grund und Standort, nicht geprüfte, vollständige Liste, Fahrzeuge auf dem Hof außerhalb der Liste, Scan-Protokoll,
+// mit Grund und Standort, nicht geprüfte, vollständige Liste, Scan-Protokoll,
 // Unterschriften.
 
 import { itemValue, SECTION_SHORT, summary, type Find, type Inventory, type Item, type Scan } from '@/lib/inventory';
@@ -27,7 +27,6 @@ export function reportHtml(inv: Inventory, items: Item[], scans: Scan[], created
   const s = summary(items);
   const fehlt = items.filter((i) => i.status === 'fehlt');
   const offen = items.filter((i) => i.status === 'offen');
-  const outside = scans.filter((x) => ['nicht_in_liste', 'vermittlung', 'unbekannt'].includes(x.result));
   const people = [...new Set(items.map((i) => i.checked_by_name).filter(Boolean))].join(', ') || '–';
   const times = items.map((i) => i.checked_at).filter(Boolean).sort() as string[];
   const period = times.length ? `${dt(times[0])} – ${dt(times[times.length - 1])}` : '–';
@@ -96,7 +95,6 @@ export function reportHtml(inv: Inventory, items: Item[], scans: Scan[], created
 ${[...reasons].map(([r, v]) => `<tr><td style="padding-left:18px">davon: ${esc(r)}</td><td class="r">${v.n}</td><td class="r">${eur(v.sum)}</td></tr>`).join('')}
 <tr><td>Nicht geprüft</td><td class="r">${s.offen}</td><td class="r">${eur(s.sumOffen)}</td></tr>
 <tr class="sum"><td>Summe</td><td class="r">${s.total}</td><td class="r">${eur(s.sumAll)}</td></tr>
-<tr><td>Fahrzeuge/Codes auf dem Gelände außerhalb der Liste (Scans)</td><td class="r">${outside.length}</td><td class="r">–</td></tr>
 </tbody></table>
 <p class="small">Preise wie in der Bestandsliste geführt (Spalte „Preis“, Nebenkosten = Transport + Handling getrennt). * = Schlüsselnummer bei der Inventur von Hand zugeordnet.</p>
 
@@ -106,12 +104,7 @@ ${fehlt.length ? `<table>${head(false)}<tbody>${fehlt.map((i) => row(i, false)).
 <h2>3. Nicht geprüfte Fahrzeuge (${offen.length})</h2>
 ${offen.length ? `<table>${head(false)}<tbody>${offen.map((i) => row(i, false)).join('')}</tbody></table>` : '<p>Keine. Alle Fahrzeuge der Bestandsliste wurden geprüft.</p>'}
 
-<h2>4. Fahrzeuge und Codes außerhalb der Bestandsliste (${outside.length})</h2>
-${outside.length ? `<table><thead><tr><th>Zeit</th><th>Gescannt/gesucht</th><th>Ergebnis</th><th>Fahrzeug laut Asana</th><th>Notiz</th><th>Von</th></tr></thead><tbody>${outside
-    .map((x) => `<tr><td>${dt(x.scanned_at)}</td><td class="mono">${esc(x.raw)}</td><td>${esc(SCAN_LABEL[x.result] ?? x.result)}</td><td>${esc(x.detail ?? '–')}</td><td>${esc(x.note ?? '')}</td><td>${esc(x.scanned_by_name ?? '')}</td></tr>`)
-    .join('')}</tbody></table>` : '<p>Keine.</p>'}
-
-<h2>5. Fotografierte Fahrzeuge ohne Kennzeichnung (${finds.length})</h2>
+<h2>4. Fotografierte Fahrzeuge ohne Kennzeichnung (${finds.length})</h2>
 ${finds.length ? `<table><thead><tr><th>Foto</th><th>Zeit</th><th>Notiz</th><th>Ergebnis</th><th>Geklärt</th></tr></thead><tbody>${finds
     .map((f) => {
       const src = f.local_photo ?? (f.photo_path ? urls[f.photo_path] : '');
@@ -120,12 +113,12 @@ ${finds.length ? `<table><thead><tr><th>Foto</th><th>Zeit</th><th>Notiz</th><th>
     })
     .join('')}</tbody></table>` : '<p>Keine.</p>'}
 
-<h2>6. Vollständige Bestandsliste mit Ergebnis (${items.length})</h2>
+<h2>5. Vollständige Bestandsliste mit Ergebnis (${items.length})</h2>
 <table>${head(true)}<tbody>${items.map((i) => row(i, true)).join('')}
 <tr class="sum"><td colspan="5">Summe</td><td class="r">${eur(s.sumAll)}</td><td class="r">${eur(items.reduce((a, i) => a + (i.transport ?? 0) + (i.handling ?? 0), 0))}</td><td colspan="3">${s.da} vorhanden · ${s.fehlt} nicht vorhanden · ${s.offen} nicht geprüft</td></tr>
 </tbody></table>
 
-<h2>7. Scan-Protokoll (${scans.length} Scans/Suchen)</h2>
+<h2>6. Scan-Protokoll (${scans.length} Scans/Suchen)</h2>
 <table><thead><tr><th>Zeit</th><th>Code / Eingabe</th><th>Ergebnis</th><th>Fahrzeug</th><th>Notiz</th><th>Von</th></tr></thead><tbody>
 ${[...scans].sort((a, b) => a.scanned_at.localeCompare(b.scanned_at)).map((x) => `<tr><td>${dt(x.scanned_at)}</td><td class="mono">${esc(x.raw)}</td><td>${esc(SCAN_LABEL[x.result] ?? x.result)}</td><td>${esc(x.detail ?? '')}</td><td>${esc(x.note ?? '')}</td><td>${esc(x.scanned_by_name ?? '')}</td></tr>`).join('')}
 </tbody></table>
