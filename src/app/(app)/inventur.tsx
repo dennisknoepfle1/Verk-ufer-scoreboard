@@ -797,6 +797,25 @@ function ItemRow({ item, closed, setStatus, logScan, bare, hint }: { item: Item;
 
 // ---------------- Unbekannte Autos fotografieren ----------------
 
+// iOS Safari: Ein Datei-Feld, das nicht im Dokument hängt, meldet das gewählte Foto oft nie zurück. Deshalb einhängen.
+function pickFiles(opts: { multiple?: boolean; camera?: boolean }, onFiles: (files: File[]) => void) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  if (opts.multiple) input.multiple = true;
+  if (opts.camera) input.setAttribute('capture', 'environment');
+  input.style.position = 'fixed';
+  input.style.left = '-9999px';
+  input.style.opacity = '0';
+  document.body.appendChild(input);
+  input.addEventListener('change', () => {
+    const files = Array.from(input.files ?? []);
+    input.remove();
+    if (files.length) onFiles(files);
+  });
+  input.click();
+}
+
 function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string, note: string) => Promise<void>; openFinds: number; goFinds: () => void }) {
   const [photo, setPhoto] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -807,13 +826,7 @@ function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string
   // Mehrere Fotos aus der Galerie (z. B. mit der normalen Kamera-App gemacht) auf einmal hochladen.
   function gallery() {
     if (Platform.OS !== 'web') return;
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.multiple = true;
-    input.onchange = async () => {
-      const files = Array.from(input.files ?? []);
-      if (!files.length) return;
+    pickFiles({ multiple: true }, async (files) => {
       setErr(null);
       setSaved(false);
       let failed = 0;
@@ -829,19 +842,12 @@ function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string
       setBulk(null);
       setSaved(true);
       if (failed) setErr(`${failed} Foto(s) konnten nicht gelesen werden.`);
-    };
-    input.click();
+    });
   }
 
   function shoot() {
     if (Platform.OS !== 'web') return;
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.setAttribute('capture', 'environment');
-    input.onchange = async () => {
-      const f = input.files?.[0];
-      if (!f) return;
+    pickFiles({ camera: true }, async ([f]) => {
       try {
         setPhoto(await compressPhoto(f));
         setSaved(false);
@@ -849,8 +855,7 @@ function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string
       } catch {
         setErr('Foto konnte nicht gelesen werden. Bitte noch einmal.');
       }
-    };
-    input.click();
+    });
   }
 
   return (
@@ -887,7 +892,7 @@ function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string
             <Act
               tone="red"
               grow
-              title="Speichern"
+              title="✓ Foto speichern"
               onPress={() => {
                 void addFind(photo, note.trim());
                 setPhoto(null);
@@ -896,7 +901,7 @@ function PhotoCapture({ addFind, openFinds, goFinds }: { addFind: (photo: string
                 feedback(true);
               }}
             />
-            <Act title="Neu" onPress={shoot} />
+            <Act title="Nochmal fotografieren" onPress={shoot} />
             <Act title="Verwerfen" onPress={() => { setPhoto(null); setNote(''); }} />
           </View>
         </View>
