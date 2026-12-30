@@ -1037,6 +1037,20 @@ function ListTab({ items, closed, setStatus, logScan, reload }: { items: Item[];
   const [filter, setFilter] = useState<ListFilter>('offen');
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(60);
+  // Rückgängig-Leiste: Ein Fehltipper beim Durchscrollen lässt sich sofort zurücknehmen (Dennis 30.12.).
+  const [undo, setUndo] = useState<{ prev: Item; status: ItemStatus; at: number } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo((u) => (u?.at === undo.at ? null : u)), 8000);
+    return () => clearTimeout(t);
+  }, [undo]);
+  const setWithUndo: SetStatus = useCallback(
+    (item, status, extra) => {
+      setStatus(item, status, extra);
+      if (status !== item.status) setUndo({ prev: item, status, at: Date.now() });
+    },
+    [setStatus],
+  );
   const list = useMemo(() => {
     const base = filter === 'alle' ? items : items.filter((i) => i.status === filter);
     const f = q.trim() ? searchItems(base, q).map((h) => h.item) : base;
@@ -1064,8 +1078,25 @@ function ListTab({ items, closed, setStatus, logScan, reload }: { items: Item[];
         <Text style={styles.help}>Sortiert nach Schlüsselnummer, Autos ohne Nummer stehen unten. Die Asana-Spalte hilft beim Grund, z. B. „Logistik“ = noch nicht angeliefert.</Text>
       )}
       {list.slice(0, limit).map((i) => (
-        <ItemRow key={i.id} item={i} closed={closed} setStatus={setStatus} logScan={logScan} />
+        <ItemRow key={i.id} item={i} closed={closed} setStatus={setWithUndo} logScan={logScan} />
       ))}
+      {undo && (
+        <View style={[styles.undoBar, Platform.OS === 'web' && ({ position: 'fixed', left: 12, right: 12, bottom: 16, zIndex: 50 } as object)]} {...ui('inv-pop')}>
+          <Text style={styles.undoText} numberOfLines={2}>
+            {undo.status === 'vorhanden' ? '✓' : undo.status === 'fehlt' ? '✕' : '↺'} {undo.prev.key_nr ? `#${undo.prev.key_nr} ` : ''}
+            {undo.prev.model} · {undo.status === 'vorhanden' ? 'ist da' : undo.status === 'fehlt' ? 'nicht da' : 'wieder offen'}
+          </Text>
+          <Act
+            tone="red"
+            title="↩ Rückgängig"
+            onPress={() => {
+              const p = undo.prev;
+              setStatus(p, p.status, { reason: p.reason, location: p.location, note: p.note });
+              setUndo(null);
+            }}
+          />
+        </View>
+      )}
       {list.length > limit && <Act title={`Weitere ${list.length - limit} anzeigen`} onPress={() => setLimit((l) => l + 100)} />}
       {list.length === 0 && (
         <View style={styles.empty}>
@@ -1377,6 +1408,8 @@ const styles = StyleSheet.create({
   resIconText: { color: '#111', fontSize: 24, fontWeight: '900' },
   resTitle: { fontSize: 22, fontWeight: '800' },
   resSub: { color: P.muted, fontWeight: '700', fontSize: 13 },
+  undoBar: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: 'rgba(20,20,22,0.97)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', maxWidth: 760, alignSelf: 'center', width: '100%' },
+  undoText: { flex: 1, color: '#fff', fontWeight: '800', fontSize: 15 },
   toast: { borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, borderWidth: 1, borderColor: 'rgba(48,209,88,0.5)', backgroundColor: 'rgba(48,209,88,0.12)', gap: 2 },
   toastText: { color: '#fff', fontWeight: '900', fontSize: 17 },
   toastSub: { color: P.muted, fontWeight: '700', fontSize: 13 },
