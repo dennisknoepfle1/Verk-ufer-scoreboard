@@ -103,9 +103,8 @@ export function reportHtml(inv: Inventory, items: Item[], _scans: Scan[], create
     <td>${esc(i.purchase_date ? day(i.purchase_date) : i.purchase_date_raw ?? '–')}</td><td class="r">${eur(i.price)}</td>
     ${full ? `<td class="r">${eur(itemValue(i) - (i.price ?? 0) || null)}</td>` : ''}
     <td>${pill(i)}${i.reason ? `<br>${esc(i.reason)}` : ''}${i.location ? `<br>Standort: ${esc(i.location)}` : ''}${i.note ? `<br><i>${esc(i.note)}</i>` : ''}</td>
-    <td>${esc(SECTION_SHORT(i.asana_section))}</td>
     <td>${i.checked_at ? `${dt(i.checked_at)}<br><span class="small">${esc(i.checked_by_name ?? '')}</span>` : '–'}</td></tr>`;
-  const head = (full: boolean) => `<thead><tr><th class="r">Zeile</th><th>Fahrzeug</th><th>FIN</th><th>Schl.-Nr.</th><th>Ankauf</th><th class="r">Preis lt. Liste</th>${full ? '<th class="r">Nebenk.</th>' : ''}<th>Ergebnis / Grund / Standort</th><th>Asana</th><th>Geprüft</th></tr></thead>`;
+  const head = (full: boolean) => `<thead><tr><th class="r">Zeile</th><th>Fahrzeug</th><th>FIN</th><th>Schl.-Nr.</th><th>Ankauf</th><th class="r">Preis lt. Liste</th>${full ? '<th class="r">Nebenk.</th>' : ''}<th>Ergebnis / Grund / Standort</th><th>Geprüft</th></tr></thead>`;
   let n = 0;
   const h2 = (t: string, c?: number) => `<h2><span class="n">${++n}</span>${t}${c != null ? ` <span class="c">${c}</span>` : ''}</h2>`;
 
@@ -150,7 +149,7 @@ ${finds.length ? `${h2('Fotografierte Fahrzeuge ohne Kennzeichnung', finds.lengt
 
 ${h2('Vollständige Bestandsliste mit Ergebnis', items.length)}
 <table>${head(true)}<tbody>${items.map((i) => row(i, true)).join('')}
-<tr class="sum"><td colspan="5">Summe</td><td class="r">${eur(s.sumAll)}</td><td class="r">${eur(items.reduce((a, i) => a + (i.transport ?? 0) + (i.handling ?? 0), 0))}</td><td colspan="3">${s.da} vorhanden · ${s.fehlt} nicht vorhanden · ${s.offen} nicht geprüft</td></tr>
+<tr class="sum"><td colspan="5">Summe</td><td class="r">${eur(s.sumAll)}</td><td class="r">${eur(items.reduce((a, i) => a + (i.transport ?? 0) + (i.handling ?? 0), 0))}</td><td colspan="2">${s.da} vorhanden · ${s.fehlt} nicht vorhanden · ${s.offen} nicht geprüft</td></tr>
 </tbody></table>
 
 <div class="sign"><div>Ort, Datum · Aufgenommen durch</div><div>Geprüft · Buchhaltung</div><div>Geschäftsführung</div></div>`;
